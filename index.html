@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Vantage Point: a forced-perspective puzzle game</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <canvas id="gl"></canvas>
+
+  <div id="hud">
+    <div class="panel top-left">
+      <div class="head"><span id="hud-level" class="level"></span><span id="hud-count" class="count"></span></div>
+      <div id="hud-room" class="room"></div>
+      <div id="hud-list"></div>
+    </div>
+    <div class="panel top-right">
+      <div class="label">Getting warmer?</div>
+      <div class="meter"><div id="hud-meter-fill"></div></div>
+      <div id="hud-mode" class="mode"></div>
+    </div>
+    <div id="hud-msg"></div>
+    <div id="crosshair"></div>
+  </div>
+
+  <div id="prompt">
+    <div class="card">
+      <h1>Vantage Point</h1>
+      <p>Floating pieces hide an object. Find the spot where they line up.</p>
+      <p class="keys">
+        <b>Click</b> to start &nbsp;·&nbsp; <b>WASD</b> walk &nbsp;·&nbsp; <b>Mouse / arrows</b> look<br />
+        <b>Shift</b> walk slowly &nbsp;·&nbsp; <b>V</b> change view
+      </p>
+      <p class="tip">The pieces glow when you're close. Find both objects to open the door.</p>
+    </div>
+  </div>
+
+  <!-- Order matters: later files use what earlier ones define on window.POV -->
+  <script src="js/math.js"></script>
+  <script src="js/events.js"></script>
+  <script src="js/gl.js"></script>
+  <script src="js/geometry.js"></script>
+  <script src="js/textures.js"></script>
+  <script src="js/shaders.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/shapes.js"></script>
+  <script src="js/levels.js"></script>
+  <script src="js/room.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/player.js"></script>
+  <script src="js/puzzle.js"></script>
+  <script src="js/hud.js"></script>
+  <!-- Teammate modules (scoring, power-ups, sound, split screen) go here, before main.js -->
+  <script src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,367 @@
+// puzzle.js — Component 2 (forced-perspective construction) and
+// Component 3 (alignment detection, snap, drop, collect).
+//
+// HOW THE TRICK WORKS
+// An object is made of 2–4 flat parts (shapes.js). In its finished form it
+// stands at `target`, facing a hidden solution eye E. For each part we pick a
+// depth factor s and apply a uniform scale by s centered on E:
+//     every point P of the part  ->  E + s (P - E)
+// A scale centered on the eye doesn't change anything's perspective
+// projection from that eye, so from E the parts line up into the object.
+// Parts get clearly different s values (some pulled toward the eye, some
+// pushed away), so from anywhere else they look like unrelated floating pieces.
+//
+// HOW ALIGNMENT IS DETECTED
+// Each frame, for each player camera, sample points on every part (center +
+// 4 corners) are projected twice: at their scattered position and at their
+// finished position. The mean screen-space (NDC) distance between the two,
+// divided by the object's on-screen size, is the error. It's zero only at E.
+(function () {
+  'use strict';
+  const POV = (window.POV = window.POV || {});
+  const { V3, M4 } = POV;
+  const { clamp, lerp, easeInOut } = POV.util;
+
+  const DEFAULT_GEN = {
+    size: 0.95,              // meters per shape unit for an object 6 m from its eye
+    nearDepth: [0.45, 0.72], // depth factors for parts pulled toward the eye
+    farDepth: [1.4, 2.1],    // depth factors for parts pushed away
+    minEyeDist: 2.2,         // no part closer than this to the eye
+    decoys: 0,               // extra junk pieces (harder levels)
+    tolerance: 0.03,         // max normalized screen error to count as aligned
+    glowRange: 0.4,          // error at which parts start to glow (the "warmer/colder" guide)
+    eyeGuard: 0.7,           // camera must be within this many meters of the eye
+    holdTime: 0.2,           // seconds the view must stay aligned before snapping
+    mergeTime: 0.9,
+    flyTime: 1.4,
+  };
+
+  const STATE = {
+    SCATTERED: 'scattered',
+    MERGING: 'merging',
+    FALLING: 'falling',
+    FLYING: 'flying',
+    COLLECTED: 'collected',
+  };
+
+  function project(viewProj, p) {
+    const v = M4.transformPoint4(viewProj, p);
+    if (v[3] < 0.05) return null;
+    return [v[0] / v[3], v[1] / v[3]];
+  }
+
+  class Puzzle {
+    constructor(index, def, room, gen, rng) {
+      this.index = index;
+      this.def = def;
+      this.room = room;
+      this.gen = { ...DEFAULT_GEN, ...(gen || {}) };
+      this.shapeKey = def.shape;
+      this.shape = POV.SHAPES[def.shape];
+      if (!this.shape) throw new Error('Unknown shape: ' + def.shape);
+      this.name = this.shape.name;
+
+      // --- solution camera ---------------------------------------------
+      const ex = def.eye[0], ez = def.eye[1];
+      this.eye = [ex, room.topAt(ex, ez) + POV.EYE_HEIGHT, ez];
+      this.target = def.target.slice();
+      const fwd = V3.normalize(V3.sub(this.target, this.eye));
+      const right = V3.normalize(V3.cross(fwd, [0, 1, 0]));
+      const up = V3.cross(right, fwd);
+      this.fwd = fwd; this.right = right; this.up = up; this.back = V3.scale(fwd, -1);
+      this.D = V3.distance(this.eye, this.target);
+      this.scale = (this.gen.size * this.D) / 6;
+      this.basis = M4.fromBasis(right, up, this.back);
+
+      // --- overall bounds (shape units) -----------------------------------
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const pd of this.shape.parts) {
+        const b = POV.Geometry.partBounds(pd);
+        minX = Math.min(minX, b.min[0]); minY = Math.min(minY, b.min[1]);
+        maxX = Math.max(maxX, b.max[0]); maxY = Math.max(maxY, b.max[1]);
+      }
+      this.bounds = { minX, minY, maxX, maxY };
+      this.extent = Math.max(maxX - minX, maxY - minY) * this.scale;
+
+      // --- parts: alternate near / far so they clearly separate ----------
+      const startNear = rng() < 0.5;
+      this.parts = this.shape.parts.map((pd, k) => {
+        const b = POV.Geometry.partBounds(pd);
+        const corners = [];
+        for (const x of [b.min[0], b.max[0]]) for (const y of [b.min[1], b.max[1]]) for (const z of [b.min[2], b.max[2]]) corners.push([x, y, z]);
+        const c = [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, b.max[2]];
+        const samples = [c, [b.min[0], b.min[1], b.max[2]], [b.max[0], b.min[1], b.max[2]],
+          [b.min[0], b.max[1], b.max[2]], [b.max[0], b.max[1], b.max[2]]];
+        const part = { k, color: pd.color, corners, samples };
+        part.s = this.pickDepth(part, rng, (k % 2 === 0) === startNear);
+        this.refreshPart(part);
+        return part;
+      });
+      this.minOffsetY = Math.min(...this.parts.flatMap((p) => p.corners.map((c) => this.localOffset(c)[1])));
+
+      this.decoys = this.makeDecoys(rng);
+
+      // --- runtime state -------------------------------------------------
+      this.state = STATE.SCATTERED;
+      this.t = 0;
+      this.glow = 0;
+      this.err = Infinity;
+      this.closestPlayer = -1;
+      this.alignHold = 0;
+      this.foundBy = null;
+      this.slot = -1;
+      this.group = { pos: this.target.slice(), vy: 0, spin: 0, scale: 1 };
+    }
+
+    // Shape-unit point -> world offset from the object's origin (scale 1).
+    localOffset(p) {
+      return V3.scale(
+        V3.add(V3.add(V3.scale(this.right, p[0]), V3.scale(this.up, p[1])), V3.scale(this.back, p[2])),
+        this.scale
+      );
+    }
+
+    // Origin of a part that has been scaled by s about the eye.
+    originAt(s) {
+      return V3.add(this.eye, V3.scale(V3.sub(this.target, this.eye), s));
+    }
+
+    toWorld(p, s) {
+      return V3.add(this.originAt(s), V3.scale(this.localOffset(p), s));
+    }
+
+    // Recompute cached world samples. Call again after changing part.s
+    // (e.g. drifting parts or the "scramble" power-up).
+    refreshPart(part) {
+      part.refSamples = part.samples.map((p) => this.toWorld(p, 1));
+      part.scatterSamples = part.samples.map((p) => this.toWorld(p, part.s));
+    }
+
+    // ---------------------------------------------------------------------
+    // Component 2: construction
+    // ---------------------------------------------------------------------
+
+    validPoint(p) {
+      const room = this.room;
+      return room.inBounds(p, 0.15) && p[1] > room.topAt(p[0], p[2]) + 0.12 && !room.isSolid(p);
+    }
+
+    pickDepth(part, rng, near) {
+      const g = this.gen;
+      const center = this.toWorld(part.samples[0], 1);
+      const minS = g.minEyeDist / V3.distance(center, this.eye);
+      for (let tries = 0; tries < 120; tries++) {
+        const useNear = tries < 80 ? near : rng() < 0.5;
+        const range = useNear ? g.nearDepth : g.farDepth;
+        const s = Math.max(minS, lerp(range[0], range[1], rng()));
+        if (part.corners.every((c) => this.validPoint(this.toWorld(c, s)))) return s;
+      }
+      return 1;
+    }
+
+    // Decoys float near the parts but, seen from the eye, land outside the
+    // object's outline, so they never spoil the solution view.
+    makeDecoys(rng) {
+      const out = [];
+      const { minX, minY, maxX, maxY } = this.bounds;
+      const kinds = POV.DECOY_SHAPE.parts.length;
+      let tries = 0;
+      while (out.length < this.gen.decoys && tries++ < 500) {
+        const base = this.parts[Math.floor(rng() * this.parts.length)].scatterSamples[0];
+        const p = V3.add(base, [(rng() * 2 - 1) * 2.2, (rng() * 2 - 1) * 1.4, (rng() * 2 - 1) * 2.2]);
+        const size = this.scale * lerp(0.5, 1.0, rng());
+        if (!this.validPoint(p) || !this.validPoint(V3.add(p, [0, -size / 2, 0])) || !this.validPoint(V3.add(p, [0, size / 2, 0]))) continue;
+        const q = V3.sub(p, this.eye);
+        const depth = V3.dot(q, this.fwd);
+        if (depth < this.gen.minEyeDist) continue;
+        const onPlane = V3.sub(V3.add(this.eye, V3.scale(q, this.D / depth)), this.target);
+        const u = V3.dot(onPlane, this.right) / this.scale;
+        const v = V3.dot(onPlane, this.up) / this.scale;
+        const m = 0.25 + (size / this.scale) * (this.D / depth) * 0.6;
+        if (u > minX - m && u < maxX + m && v > minY - m && v < maxY + m) continue;
+        const pc = this.shape.parts[Math.floor(rng() * this.shape.parts.length)].color;
+        out.push({
+          k: Math.floor(rng() * kinds), pos: p, size,
+          spin: rng() * Math.PI * 2, tilt: (rng() - 0.5) * 1.2,
+          color: rng() < 0.6 ? pc : [0.6 + rng() * 0.3, 0.6 + rng() * 0.3, 0.65 + rng() * 0.3],
+        });
+      }
+      return out;
+    }
+
+    // ---------------------------------------------------------------------
+    // Component 3: alignment + snap + collect
+    // ---------------------------------------------------------------------
+
+    measure(cam) {
+      let sum = 0, n = 0;
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const part of this.parts) {
+        for (let i = 0; i < part.samples.length; i++) {
+          const a = project(cam.viewProj, part.scatterSamples[i]);
+          const b = project(cam.viewProj, part.refSamples[i]);
+          if (!a || !b) return Infinity;
+          sum += Math.hypot(a[0] - b[0], a[1] - b[1]);
+          n++;
+          minX = Math.min(minX, b[0]); maxX = Math.max(maxX, b[0]);
+          minY = Math.min(minY, b[1]); maxY = Math.max(maxY, b[1]);
+        }
+      }
+      const size = Math.hypot(maxX - minX, maxY - minY);
+      const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+      if (size < 0.05 || Math.abs(cx) > 0.9 || Math.abs(cy) > 0.9) return Infinity;
+      return sum / n / size;
+    }
+
+    glowFromError(err) {
+      const g = this.gen;
+      return clamp((g.glowRange - err) / (g.glowRange - g.tolerance), 0, 1);
+    }
+
+    isActive() {
+      return this.state !== STATE.COLLECTED;
+    }
+
+    update(dt, cams, game) {
+      const g = this.gen;
+      switch (this.state) {
+        case STATE.SCATTERED: {
+          let best = Infinity, who = -1, guardOk = false;
+          cams.forEach((cam, i) => {
+            const e = this.measure(cam);
+            if (e < best) {
+              best = e; who = i;
+              guardOk = V3.distance(cam.eye, this.eye) <= g.eyeGuard;
+            }
+          });
+          this.err = best;
+          this.closestPlayer = who;
+          this.glow = this.glowFromError(best) * (guardOk ? 1 : 0.7);
+          if (best < g.tolerance && guardOk) {
+            this.alignHold += dt;
+            if (this.alignHold >= g.holdTime) this.startMerge(who, game);
+          } else {
+            this.alignHold = 0;
+          }
+          break;
+        }
+        case STATE.MERGING: {
+          this.t += dt / g.mergeTime;
+          if (this.t >= 1) {
+            this.t = 0;
+            this.state = STATE.FALLING;
+            this.group = { pos: this.target.slice(), vy: 0, spin: 0, scale: 1, rest: 0 };
+            this.floorY = this.room.surfaceBelow(this.target[0], this.target[2], this.target[1] + this.minOffsetY);
+            POV.events.emit('merged', { puzzle: this });
+          }
+          break;
+        }
+        case STATE.FALLING: {
+          const gr = this.group;
+          gr.vy += -9.8 * 1.3 * dt;
+          gr.pos[1] += gr.vy * dt;
+          if (gr.pos[1] + this.minOffsetY <= this.floorY) {
+            gr.pos[1] = this.floorY - this.minOffsetY;
+            if (Math.abs(gr.vy) > 1.2) {
+              POV.events.emit('bounce', { puzzle: this, speed: Math.abs(gr.vy) });
+              gr.vy = -gr.vy * 0.45;
+            } else {
+              gr.vy = 0;
+              gr.rest += dt;
+              if (gr.rest > 0.45) this.startFly(game);
+            }
+          }
+          break;
+        }
+        case STATE.FLYING: {
+          this.t = Math.min(1, this.t + dt / g.flyTime);
+          const e = easeInOut(this.t);
+          const gr = this.group;
+          gr.pos = V3.lerp(this.flyFrom, this.flyTo, e);
+          gr.pos[1] += Math.sin(Math.PI * e) * 2.0;
+          gr.scale = lerp(1, this.slotScale, e);
+          gr.spin = this.spinTo * e;
+          if (this.t >= 1) {
+            this.state = STATE.COLLECTED;
+            game.onCollected(this);
+          }
+          break;
+        }
+        case STATE.COLLECTED: {
+          this.group.spin = this.spinTo + Math.sin(game.time * 1.2 + this.index) * 0.35;
+          break;
+        }
+      }
+    }
+
+    startMerge(playerIndex, game) {
+      this.state = STATE.MERGING;
+      this.t = 0;
+      this.glow = 1;
+      this.foundBy = playerIndex;
+      POV.events.emit('snap', { puzzle: this, player: game.players[playerIndex] });
+    }
+
+    startFly(game) {
+      this.state = STATE.FLYING;
+      this.t = 0;
+      this.slot = game.reserveSlot();
+      const shelf = this.room.shelf;
+      this.flyFrom = this.group.pos.slice();
+      this.flyTo = shelf ? shelf.slotPosition(this.slot) : this.flyFrom.slice();
+      this.slotScale = shelf ? shelf.slotSize / this.extent : 1;
+      this.flyTo[1] -= this.minOffsetY * this.slotScale;
+      const n = V3.normalize([this.back[0], 0, this.back[2]]);
+      const f = shelf ? shelf.facing : n;
+      let a = Math.atan2(f[0], f[2]) - Math.atan2(n[0], n[2]);
+      while (a > Math.PI) a -= 2 * Math.PI;
+      while (a < -Math.PI) a += 2 * Math.PI;
+      this.spinTo = a;
+    }
+
+    // ---------------------------------------------------------------------
+    // Rendering
+    // ---------------------------------------------------------------------
+
+    partModelAt(s) {
+      return M4.chain(M4.translation(this.originAt(s)), this.basis, M4.scaling(this.scale * s));
+    }
+
+    drawOpaque(r, time) {
+      const st = this.state;
+      if (st === STATE.SCATTERED || st === STATE.MERGING) {
+        const e = st === STATE.MERGING ? easeInOut(this.t) : 0;
+        const pulse = 0.35 + 0.25 * Math.sin(time * 7);
+        for (const part of this.parts) {
+          const s = lerp(part.s, 1, e);
+          const glow = st === STATE.MERGING ? 0.8 * (1 - e) + 0.1 : this.glow * pulse;
+          r.draw(r.partMesh(this.shapeKey, this.shape, part.k), this.partModelAt(s), {
+            color: part.color, emissive: V3.scale(part.color, glow), spec: 0.35, shininess: 40,
+          });
+        }
+        return;
+      }
+      const gr = this.group;
+      const m = M4.chain(M4.translation(gr.pos), M4.rotationY(gr.spin), M4.scaling(gr.scale), this.basis, M4.scaling(this.scale));
+      const em = st === STATE.COLLECTED ? 0.06 : 0.12;
+      for (const part of this.parts) {
+        r.draw(r.partMesh(this.shapeKey, this.shape, part.k), m, {
+          color: part.color, emissive: V3.scale(part.color, em), spec: 0.45, shininess: 48,
+        });
+      }
+    }
+
+    drawTransparent(r) {
+      if (this.state !== STATE.SCATTERED && this.state !== STATE.MERGING) return;
+      const e = this.state === STATE.MERGING ? easeInOut(this.t) : 0;
+      for (const d of this.decoys) {
+        const m = M4.chain(M4.translation(d.pos), M4.rotationY(d.spin), M4.rotationX(d.tilt), M4.scaling(d.size * (1 - 0.6 * e)));
+        r.draw(r.partMesh('__decoy', POV.DECOY_SHAPE, d.k), m, { color: d.color, alpha: 1 - e, spec: 0.3 });
+      }
+    }
+  }
+
+  Puzzle.STATE = STATE;
+  Puzzle.DEFAULT_GEN = DEFAULT_GEN;
+  POV.Puzzle = Puzzle;
+})();
