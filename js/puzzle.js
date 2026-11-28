@@ -2,7 +2,7 @@
 // Component 3 (alignment detection, snap, drop, collect).
 //
 // HOW THE TRICK WORKS
-// An object is made of 2–4 flat parts (shapes.js). In its finished form it
+// An object is made of 3 flat parts (shapes.js). In its finished form it
 // stands at `target`, facing a hidden solution eye E. For each part we pick a
 // depth factor s and apply a uniform scale by s centered on E:
 //     every point P of the part  ->  E + s (P - E)
@@ -29,7 +29,7 @@
     minEyeDist: 2.2,         // no part closer than this to the eye
     decoys: 0,               // extra junk pieces (harder levels)
     tolerance: 0.03,         // max normalized screen error to count as aligned
-    glowRange: 0.4,          // error at which parts start to glow (the "warmer/colder" guide)
+    glowRange: 0.4,          // error at which parts start to glow (the "getting closer" guide)
     eyeGuard: 0.7,           // camera must be within this many meters of the eye
     holdTime: 0.2,           // seconds the view must stay aligned before snapping
     mergeTime: 0.9,

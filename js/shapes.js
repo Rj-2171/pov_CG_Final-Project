@@ -1,4 +1,4 @@
-// shapes.js — the hidden objects. Each object is made of 2–4 PARTS; each part
+// shapes.js — the hidden objects. Each object is made of 3 PARTS; each part
 // is one or more flat 2D outlines (simple polygons) in "shape units"
 // (roughly -1..1, y up). The same outlines are extruded into 3D meshes
 // (geometry.js) and drawn as SVG icons in the HUD checklist.
@@ -45,35 +45,49 @@
     }
     return p;
   }
-  // Classic heart curve, one half (right: t in [0, pi], left: [pi, 2pi]).
-  function heartHalf(side, n = 36) {
+  // Full heart outline.
+  function heart(n = 72) {
     const p = [];
-    const t0 = side === 'right' ? 0 : Math.PI;
-    for (let i = 0; i <= n; i++) {
-      const t = t0 + (Math.PI * i) / n;
-      const s = Math.sin(t);
-      const x = (16 * s * s * s) / 17;
-      const y = (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 17 + 0.12;
-      p.push([x, y]);
+    for (let i = 0; i < n; i++) {
+      const t = (Math.PI * 2 * i) / n;
+      const st = Math.sin(t);
+      p.push([(16 * st * st * st) / 17,
+        (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 17 + 0.12]);
     }
     return p;
   }
-  // Five-point star, left or right half (split through the top tip).
-  function starHalf(side, R = 1, r = 0.42, cy = -0.08) {
+  // Cut a polygon with a straight line: keep the side where nx*x + ny*y >= d.
+  // (Sutherland-Hodgman against one half-plane; every cut used here crosses
+  // the outline exactly twice, so each result is a single simple polygon.)
+  function clip(poly, nx, ny, d) {
+    const out = [];
+    const f = ([x, y]) => nx * x + ny * y - d;
+    for (let i = 0; i < poly.length; i++) {
+      const P = poly[i], Q = poly[(i + 1) % poly.length];
+      const fp = f(P), fq = f(Q);
+      if (fp >= 0) out.push(P);
+      if ((fp >= 0) !== (fq >= 0)) {
+        const t = fp / (fp - fq);
+        out.push([P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t]);
+      }
+    }
+    return out;
+  }
+  // Five-point star outline.
+  function star(R = 1, r = 0.42, cy = -0.08) {
     const pts = [];
-    for (let k = 0; k <= 10; k++) {
+    for (let k = 0; k < 10; k++) {
       const a = (90 + 36 * k) * D2R;
       const rad = k % 2 === 0 ? R : r;
       pts.push([Math.cos(a) * rad, Math.sin(a) * rad + cy]);
     }
-    return side === 'left' ? pts.slice(0, 6) : pts.slice(5, 11);
+    return pts;
   }
-  // Crescent moon (outer half-circle + inner half-ellipse), top or bottom half.
-  function crescentHalf(half, n = 24) {
+  // Crescent moon (outer half-circle + inner half-ellipse), the band y0..y1.
+  function crescentBand(y0, y1, n = 20) {
     const outer = [], inner = [];
-    const sgn = half === 'top' ? 1 : -1;
     for (let i = 0; i <= n; i++) {
-      const y = (sgn * i) / n;
+      const y = y0 + ((y1 - y0) * i) / n;
       const w = Math.sqrt(Math.max(0, 1 - y * y));
       outer.push([-w + 0.3, y]);
       inner.push([-0.35 * w + 0.3, y]);
@@ -89,18 +103,27 @@
     yellow: [1.0, 0.86, 0.2], mint: [0.55, 0.92, 0.75], tan: [0.85, 0.65, 0.4],
   };
 
+  const HEART = heart();
+  const STAR = star();
+  const BOLT_TOP = [[0.0, 1.0], [0.55, 1.0], [0.12, 0.05], [-0.45, 0.05]];
+  const CROWN = [[-0.9, 0.35], [0.9, 0.35], [0.5, 0.8], [-0.5, 0.8]];
+
+  // Every object has exactly 3 parts.
   POV.SHAPES = {
     heart: { name: 'Heart', parts: [
-      { color: C.red, layer: 0, prims: [heartHalf('left')] },
-      { color: C.pink, layer: 0, prims: [heartHalf('right')] },
+      { color: C.red, layer: 0, prims: [clip(clip(HEART, 0, 1, -0.05), -1, 0, 0)] },
+      { color: C.pink, layer: 0, prims: [clip(clip(HEART, 0, 1, -0.05), 1, 0, 0)] },
+      { color: [0.78, 0.1, 0.25], layer: 0, prims: [clip(HEART, 0, -1, 0.05)] },
     ] },
     star: { name: 'Star', parts: [
-      { color: C.gold, layer: 0, prims: [starHalf('left')] },
-      { color: C.amber, layer: 0, prims: [starHalf('right')] },
+      { color: C.gold, layer: 0, prims: [clip(STAR, 0, 1, 0.05)] },
+      { color: C.amber, layer: 0, prims: [clip(clip(STAR, 0, -1, -0.05), -1, 0, 0)] },
+      { color: C.yellow, layer: 0, prims: [clip(clip(STAR, 0, -1, -0.05), 1, 0, 0)] },
     ] },
     arrow: { name: 'Arrow', parts: [
-      { color: C.green, layer: 0, prims: [rect(-0.18, -1, 0.18, 0.15)] },
       { color: C.dgreen, layer: 1, prims: [[[-0.62, 0.1], [0.62, 0.1], [0, 1]]] },
+      { color: C.green, layer: 0, prims: [rect(-0.15, -0.72, 0.15, 0.15)] },
+      { color: C.orange, layer: 1, prims: [[[-0.42, -1.0], [0, -0.78], [0.42, -1.0], [0.42, -0.72], [0, -0.48], [-0.42, -0.72]]] },
     ] },
     house: { name: 'House', parts: [
       { color: C.cream, layer: 0, prims: [rect(-0.7, -1, 0.7, 0.1)] },
@@ -118,11 +141,13 @@
       { color: C.green, layer: 2, prims: [[[-0.62, -0.05], [0.62, -0.05], [0, 1]]] },
     ] },
     moon: { name: 'Moon', parts: [
-      { color: C.yellow, layer: 0, prims: [crescentHalf('top')] },
-      { color: C.cream, layer: 0, prims: [crescentHalf('bottom')] },
+      { color: C.yellow, layer: 0, prims: [crescentBand(0.33, 1)] },
+      { color: C.cream, layer: 0, prims: [crescentBand(-0.33, 0.33)] },
+      { color: C.gold, layer: 0, prims: [crescentBand(-1, -0.33)] },
     ] },
     bolt: { name: 'Lightning', parts: [
-      { color: C.yellow, layer: 0, prims: [[[0.0, 1.0], [0.55, 1.0], [0.12, 0.05], [-0.45, 0.05]]] },
+      { color: C.yellow, layer: 0, prims: [clip(BOLT_TOP, 0, 1, 0.52)] },
+      { color: C.gold, layer: 0, prims: [clip(BOLT_TOP, 0, -1, -0.52)] },
       { color: C.amber, layer: 1, prims: [[[-0.18, 0.15], [0.45, 0.15], [-0.22, -1.0]]] },
     ] },
     fish: { name: 'Fish', parts: [
@@ -133,8 +158,7 @@
     rocket: { name: 'Rocket', parts: [
       { color: C.white, layer: 0, prims: [rect(-0.25, -0.6, 0.25, 0.45)] },
       { color: C.red, layer: 0, prims: [[[-0.25, 0.45], [0.25, 0.45], [0, 1]]] },
-      { color: C.blue, layer: 1, prims: [[[-0.25, -0.6], [-0.25, -0.1], [-0.58, -0.8]], [[0.25, -0.6], [0.58, -0.8], [0.25, -0.1]]] },
-      { color: C.sky, layer: 1, prims: [circle(0, 0.08, 0.13, 24)] },
+      { color: C.blue, layer: 1, prims: [[[-0.25, -0.6], [-0.25, -0.1], [-0.58, -0.8]], [[0.25, -0.6], [0.58, -0.8], [0.25, -0.1]], circle(0, 0.08, 0.13, 24)] },
     ] },
     note: { name: 'Music Note', parts: [
       { color: C.purple, layer: 1, prims: [ellipse(-0.28, -0.68, 0.32, 0.24)] },
@@ -148,7 +172,8 @@
     ] },
     cg: { name: 'CG Logo', parts: [
       { color: C.blue, layer: 0, prims: [arc(-0.52, 0, 0.3, 0.48, 45, 315)] },
-      { color: C.red, layer: 0, prims: [arc(0.52, 0, 0.3, 0.48, 30, 320), rect(0.56, -0.07, 1.0, 0.07)] },
+      { color: C.red, layer: 0, prims: [arc(0.52, 0, 0.3, 0.48, 30, 320)] },
+      { color: [0.75, 0.12, 0.2], layer: 1, prims: [rect(0.56, -0.07, 1.0, 0.07)] },
     ] },
     boat: { name: 'Sailboat', parts: [
       { color: C.brown, layer: 0, prims: [[[-0.92, -0.55], [0.92, -0.55], [0.6, -0.95], [-0.6, -0.95]]] },
@@ -171,7 +196,8 @@
       { color: C.dark, layer: 1, prims: [rect(-0.15, -0.95, 0.15, -0.72)] },
     ] },
     diamond: { name: 'Diamond', parts: [
-      { color: C.sky, layer: 0, prims: [[[-0.9, 0.35], [0.9, 0.35], [0.5, 0.8], [-0.5, 0.8]]] },
+      { color: C.sky, layer: 0, prims: [clip(CROWN, -1, 0, 0)] },
+      { color: [0.75, 0.92, 1.0], layer: 0, prims: [clip(CROWN, 1, 0, 0)] },
       { color: C.blue, layer: 0, prims: [[[-0.9, 0.35], [0, -0.95], [0.9, 0.35]]] },
     ] },
     apple: { name: 'Apple', parts: [

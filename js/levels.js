@@ -1,5 +1,5 @@
-// levels.js — 3 levels: Level 1 has 2 rooms, Levels 2 and 3 have 4 rooms each.
-// Every room hides 2 objects. Coordinates are meters, y is up; a room spans
+// levels.js — 3 levels: Level 1 has 1 room, Level 2 has 2 rooms, Level 3 has 3 rooms.
+// Every room hides 2 objects, and every object is made of 3 parts. Coordinates are meters, y is up; a room spans
 // x in [-w/2, w/2], z in [-d/2, d/2]. The door is always on the north wall
 // (z = -d/2); the player enters from the south.
 //
@@ -39,6 +39,13 @@
             { shape: 'star', eye: [4, 3], target: [5, 2.8, -4] },
           ],
         }),
+      ],
+    },
+    {
+      name: 'Level 2',
+      seed: 202,
+      gen: { decoys: 2, tolerance: 0.03 },
+      rooms: [
         room({
           name: 'The Balcony',
           tint: [0.95, 0.98, 1.05],
@@ -48,22 +55,6 @@
           puzzles: [
             { shape: 'arrow', eye: [6, 4], target: [4, 2.8, -4] },
             { shape: 'house', eye: [-6, -6], target: [1, 3.6, -5] }, // from the platform
-          ],
-        }),
-      ],
-    },
-    {
-      name: 'Level 2',
-      seed: 202,
-      gen: { decoys: 2, tolerance: 0.03 },
-      rooms: [
-        room({
-          name: 'Aquarium',
-          tint: [0.92, 1.0, 1.05],
-          door: { x: 2 }, shelf: { x: -5, y: 2.0, length: 3 },
-          puzzles: [
-            { shape: 'fish', eye: [-5, 5], target: [-1, 2.5, -3] },
-            { shape: 'tree', eye: [5, -1], target: [-1, 3.0, 4] },
           ],
         }),
         room({
@@ -77,15 +68,13 @@
             { shape: 'moon', eye: [-4, 5], target: [-6, 3.0, -1] },
           ],
         }),
-        room({
-          name: 'Launch Pad',
-          tint: [1.05, 1.0, 0.95],
-          door: { x: 5 }, shelf: { x: -5, y: 2.0, length: 3 },
-          puzzles: [
-            { shape: 'bolt', eye: [-5, -3], target: [2, 3.0, -6] },
-            { shape: 'rocket', eye: [4, 5], target: [-3, 3.2, 6.5] },
-          ],
-        }),
+      ],
+    },
+    {
+      name: 'Level 3',
+      seed: 303,
+      gen: { decoys: 3, tolerance: 0.025 },
+      rooms: [
         room({
           name: 'Music Hall',
           tint: [1.05, 0.97, 1.0],
@@ -95,22 +84,6 @@
           puzzles: [
             { shape: 'note', eye: [-6, -7], target: [2, 4.2, -3] }, // from the platform
             { shape: 'smiley', eye: [3, 5], target: [-3, 2.8, 3] },
-          ],
-        }),
-      ],
-    },
-    {
-      name: 'Level 3',
-      seed: 303,
-      gen: { decoys: 3, tolerance: 0.025 },
-      rooms: [
-        room({
-          name: 'Harbor',
-          tint: [0.95, 1.0, 1.05],
-          door: { x: 4 }, shelf: { x: 7, y: 2.0, length: 3 },
-          puzzles: [
-            { shape: 'cg', eye: [-5, 3], target: [2, 3.0, -3] },
-            { shape: 'boat', eye: [6, 5], target: [-2, 3.0, 6] },
           ],
         }),
         room({
@@ -128,15 +101,6 @@
           puzzles: [
             { shape: 'icecream', eye: [-6, -4], target: [0, 4.0, 2] }, // from the west platform
             { shape: 'umbrella', eye: [6, -6], target: [-1, 5.0, -6] }, // from the east platform
-          ],
-        }),
-        room({
-          name: 'Workshop',
-          tint: [1.05, 1.02, 0.95],
-          door: { x: 0 }, shelf: { x: 5.5, y: 2.0, length: 3 },
-          puzzles: [
-            { shape: 'bulb', eye: [-5, 5], target: [4, 3.2, 4] },
-            { shape: 'diamond', eye: [5, -2], target: [-4, 3.0, -5] },
           ],
         }),
         room({

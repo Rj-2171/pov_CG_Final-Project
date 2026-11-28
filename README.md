@@ -1,16 +1,16 @@
 # Vantage Point
 
 A two-player forced-perspective puzzle game written in plain WebGL2 / GLSL (no third-party libraries).
-Each room hides 2 objects. Every object is split into 2–4 pieces floating at different depths, so from
+Each room hides 2 objects. Every object is split into 3 pieces floating at different depths, so from
 almost every angle they look like unrelated shapes. From one hidden viewpoint they line up into the object
 (a heart, a rocket, a key…). Find the viewpoint, the pieces snap together, the object drops and flies to the
 room's shelf. Find both objects to open the door to the next room.
 
-| Level | Rooms | Objects | Decoys per object | Snap tolerance |
-|---|---|---|---|---|
-| 1 | 2 | 4 | 0 | 0.035 |
-| 2 | 4 | 8 | 2 | 0.030 |
-| 3 | 4 | 8 | 3 | 0.025 |
+| Level | Rooms | Objects | Parts per object | Decoys per object | Snap tolerance |
+|---|---|---|---|---|---|
+| 1 | 1 | 2 | 3 | 0 | 0.035 |
+| 2 | 2 | 4 | 3 | 2 | 0.030 |
+| 3 | 3 | 6 | 3 | 3 | 0.025 |
 
 CSC 561, Program 5 (final project), NCSU.
 
@@ -49,14 +49,14 @@ js/geometry.js      unit cube, plane, wedge (ramp); ear-clipping triangulation +
 js/textures.js      procedural canvas textures (floor, wall, wood, block)
 js/shaders.js       Blinn-Phong shader (directional + point light, texture, emissive, fog)
 js/renderer.js      draws a view (viewport + camera); split screen = one view per player
-js/shapes.js        20 objects as 2–4 parts of 2D outlines + SVG checklist icons
+js/shapes.js        20 objects (12 used in levels), each 3 parts of 2D outlines + SVG checklist icons
 js/levels.js        3 levels → rooms (platforms, ramps, door, shelf, 2 puzzles each), tuning
 js/room.js          room geometry + collision / height queries          [Component 1]
 js/input.js         keyboard + pointer-lock mouse
 js/player.js        movement, first/third-person cameras, avatar        [Component 1]
 js/puzzle.js        forced-perspective construction                     [Component 2]
                     alignment, snap, drop, fly to shelf                 [Component 3]
-js/hud.js           found count, per-room checklist with icons, "getting warmer" meter, messages
+js/hud.js           found count, per-room checklist with icons, "getting closer" meter, messages
 js/main.js          game object (POV.game), level → room loading, door transitions, main loop
 ```
 
@@ -65,18 +65,19 @@ js/main.js          game object (POV.game), level → room loading, door transit
 **Component 1: scene, cameras, elevations**
 - Blinn-Phong lighting with one directional light, one point light and ambient, plus distance fog.
 - Procedural textures with triplanar UVs for the room, so textures tile at a real-world scale. Each room has its own wall tint.
-- 10 rooms. Five of them have raised platforms (2.0–3.0 m) with ramps, and 6 of the 20 viewpoints are only reachable from a platform.
+- 6 rooms. The 5 rooms in Levels 2–3 have raised platforms (2.0–3.0 m) with ramps, and 6 of the 12 viewpoints are only reachable from a platform.
 - A door on the north wall slides open once both objects are found; walking through it loads the next room.
 - First-person camera, and a third-person orbit camera around an avatar. The orbit's pitch and distance are
   limited (maximum camera height about 3.1 m) so it can't be used to reach the raised viewpoints from the floor.
 
 **Component 2: forced-perspective construction**
-- Objects are defined as 2–4 parts made of 2D outlines (heart halves, star halves, a roof plus a house body…).
+- Every object is defined as exactly 3 parts made of 2D outlines (heart: two lobes + the point; house: body, roof, door…).
+  Some parts are cut from one outline with a straight-line polygon clip.
   The outlines are triangulated by ear clipping and extruded into thin 3D slabs. The same outlines become the HUD icons.
 - Each puzzle has a hidden solution eye **E** and a target point. The finished object faces E and its size
   scales with distance, so every object fills about the same share of the screen.
 - Each part is scaled by `s` about E: every point P goes to `E + s·(P − E)`. This is a homothety about E, so
-  its perspective projection from E doesn't change. Parts alternate between near (`s ∈ [0.45, 0.72]`) and
+  its perspective projection from E doesn't change. Parts alternate near / far / near: near (`s ∈ [0.45, 0.72]`) and
   far (`s ∈ [1.4, 2.1]`), so from anywhere else they look clearly separated. A sample is rejected if any
   corner of the part would end up inside a wall, the floor, the ceiling or a platform.
 - In levels 2–3, decoy pieces float near the parts. They're placed so that, seen from E, they fall outside the object's outline.
@@ -87,7 +88,7 @@ js/main.js          game object (POV.game), level → room loading, door transit
   divided by the object's on-screen size, is the alignment error. It is zero only at E.
 - A snap happens when the error is under the level's tolerance, the camera is within 0.7 m of E, and the
   view stays aligned for 0.2 s. That gives a snap radius of about 0.4–0.7 m. The parts glow and pulse as the
-  error falls, and the HUD's "getting warmer" meter shows the same value.
+  error falls, and the HUD's "getting closer" meter shows the same value.
 - Snap sequence: the parts move along their view rays back to depth 1 and merge into the object while the
   decoys fade out. The object falls under gravity, bounces with restitution 0.45, then flies along an arc
   while scaling down and rotating to face the room. It lands on the room's shelf, and its HUD icon fills in with color.
