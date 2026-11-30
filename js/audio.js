@@ -205,6 +205,8 @@
       on('hint', ({ player }) => { if (loc(player)) Audio.play('hint'); });
       on('levelComplete', () => Audio.play('level'));
       on('gameWon', () => Audio.play('win'));
+      on('trophyStart', () => Audio.play('level'));
+      on('trophyReveal', ({ have }) => Audio.play(have ? 'collect' : 'whiff'));
       const wake = () => Audio.init();
       window.addEventListener('pointerdown', wake);
       window.addEventListener('keydown', wake);

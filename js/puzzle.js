@@ -45,6 +45,7 @@
     FALLING: 'falling',
     FLYING: 'flying',
     COLLECTED: 'collected',
+    GONE: 'gone',           // given up on ("skip room"): vanishes, shows as a shadow in the Trophy Room
   };
 
   function project(viewProj, p) {
@@ -256,7 +257,7 @@
     }
 
     isActive() {
-      return this.state !== STATE.COLLECTED;
+      return this.state !== STATE.COLLECTED && this.state !== STATE.GONE;
     }
 
     update(dt, cams, game) {
@@ -426,6 +427,15 @@
       POV.events.emit('snap', { puzzle: this, player: game.players[playerIndex] });
     }
 
+    // Player gave up on this object: its pieces pop away and it never counts as found.
+    forfeit() {
+      if (this.state !== STATE.SCATTERED) return;
+      this.state = STATE.GONE;
+      for (const part of this.parts) {
+        POV.Particles.burst({ pos: this.originAt(part.sv[0]), n: 14, color: [0.55, 0.55, 0.6], speed: [0.3, 1.6], life: [0.5, 1.0], size: [0.05, 0.12], gravity: -1, drag: 1.2, spread: 0.5 });
+      }
+    }
+
     startFly(game) {
       this.state = STATE.FLYING;
       this.t = 0;
@@ -476,6 +486,7 @@
         }
         return;
       }
+      if (st === STATE.GONE) return;
       const gr = this.group;
       const m = M4.chain(M4.translation(gr.pos), M4.rotationY(gr.spin), M4.scaling(gr.scale), this.basis, M4.scaling(this.scale));
       const em = st === STATE.COLLECTED ? 0.06 : 0.12;

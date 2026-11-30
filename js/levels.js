@@ -9,6 +9,8 @@
 //            the surface there), target = [x, y, z] where the object forms.
 // gen:       difficulty tuning, merged over DEFAULT_GEN in puzzle.js. Per level:
 //              decoys     junk pieces floating near the real ones
+//              fakes      decoy CLUSTERS per room (3 pieces that never line up, see fakes.js).
+//                         Real clusters + fake clusters give every level at least 6.
 //              tolerance  how exact the alignment must be (smaller = harder)
 //              drift      how far pieces slide in depth per leg (0 = they stay still)
 //              driftTime  seconds per drift leg [min, max] (smaller = faster)
@@ -33,7 +35,7 @@
     {
       name: 'Level 1',
       seed: 101,
-      gen: { decoys: 0, tolerance: 0.035, drift: 0 },
+      gen: { decoys: 0, fakes: 4, tolerance: 0.035, drift: 0 },
       rooms: [
         room({
           name: 'Warm-up',
@@ -48,7 +50,7 @@
     {
       name: 'Level 2',
       seed: 202,
-      gen: { decoys: 2, tolerance: 0.03, drift: 0.3, driftTime: [4, 7] },
+      gen: { decoys: 2, fakes: 1, tolerance: 0.03, drift: 0.3, driftTime: [4, 7] },
       rooms: [
         room({
           name: 'The Balcony',
@@ -77,7 +79,7 @@
     {
       name: 'Level 3',
       seed: 303,
-      gen: { decoys: 3, tolerance: 0.025, drift: 0.55, driftTime: [3, 5.5] },
+      gen: { decoys: 3, fakes: 1, tolerance: 0.025, drift: 0.55, driftTime: [3, 5.5] },
       rooms: [
         room({
           name: 'Music Hall',

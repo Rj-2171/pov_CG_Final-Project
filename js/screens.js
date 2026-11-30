@@ -30,6 +30,7 @@
 
       $('pause-resume').addEventListener('click', () => game.resume());
       $('pause-restart').addEventListener('click', () => game.restartLevel());
+      $('pause-skip').addEventListener('click', () => { game.resume(); game.skipRoom(false); });
       $('pause-quit').addEventListener('click', () => game.quitToMenu());
       $('level-next').addEventListener('click', () => game.nextLevelNow());
       $('win-again').addEventListener('click', () => game.quitToMenu());
@@ -207,14 +208,15 @@
       const SC = POV.Scoring;
       const rows = game.players.map((p, i) => ({ name: p.name, color: p.color, found: SC.stats[i].found, score: SC.stats[i].score, hints: SC.stats[i].hints }));
       const w = SC.winner(game);
-      let title = 'All objects found! You win!';
+      const all = POV.Trophy.count() === POV.Trophy.allItems().length;
+      let title = all ? 'All objects found! You win!' : 'Game complete!';
       if (game.players.length > 1) title = w < 0 ? 'It\'s a draw!' : `${game.players[w].name} wins!`;
       $('win-title').textContent = title;
       $('win-table').innerHTML = this.table(rows, [
         { label: 'Objects', get: (r) => r.found },
         { label: 'Score', get: (r) => r.score },
         { label: 'Hints used', get: (r) => r.hints },
-      ]) + `<p class="note">Total time: ${Math.floor(game.totalTime / 60)}:${String(Math.floor(game.totalTime % 60)).padStart(2, '0')}</p>`;
+      ]) + `<p class="note">\uD83C\uDFC6 Trophy Room: ${POV.Trophy.count()} / ${POV.Trophy.allItems().length} objects collected</p><p class="note">Total time: ${Math.floor(game.totalTime / 60)}:${String(Math.floor(game.totalTime % 60)).padStart(2, '0')}</p>`;
       this.show('win');
     },
   };

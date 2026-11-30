@@ -1,4 +1,4 @@
-# Vantage Point
+# POV
 
 A two-player forced-perspective puzzle game written in plain WebGL2 / GLSL (no third-party libraries).
 Each room hides 2 objects. Every object is split into 3 pieces floating at different depths, so from
@@ -84,6 +84,7 @@ Nothing needs to run on a server.
 | First / third person | V | B |
 | Third-person zoom | wheel or + / − | [ / ] |
 | Pause · mute | Esc or P · M | |
+| Give up on a room | X, pressed twice (see Trophy Room) | |
 
 On the level-complete card, **Enter** skips the countdown.
 ## File layout
@@ -112,6 +113,8 @@ js/net.js           WebRTC peer-to-peer; 6-digit or long copy/paste codes [Compo
 js/relay.js         tiny MQTT-over-WebSocket client for the 6-digit code handshake
 js/scoring.js       score, focus (lives), hints, dazed                  [Component 4]
 js/powerups.js      gems, 5 power-ups, scramble projectile              [Component 5]
+js/fakes.js         fake (decoy) block clusters, so every level has 6+ clusters
+js/trophy.js        the Trophy Room after the last level                [Extra credit]
 js/hud.js           checklist, scoreboard, per-player bars and screen effects
 js/screens.js       menu, online connect, pause, level complete, win    [Component 4]
 js/main.js          game object (POV.game): modes, states, loop, online sync
@@ -138,6 +141,9 @@ js/main.js          game object (POV.game): modes, states, loop, online sync
   far (`s ∈ [1.4, 2.1]`), so from anywhere else they look clearly separated. A sample is rejected if any
   corner of the part would end up inside a wall, the floor, the ceiling or a platform.
 - In levels 2–3, decoy pieces float near the parts. They're placed so that, seen from E, they fall outside the object's outline.
+- **Fake clusters** (`fakes.js`): groups of 3 colorful pieces that never line up (`gen.fakes` per room). Real clusters + fake
+  clusters give every level at least 6 block clusters: Level 1 has 2 real + 4 fake, Level 2 has 4 real + 2 fake, Level 3 has 6 real + 3 fake.
+  They come from the level seed, so both computers see the same ones, and the X-ray lens fades them like other decoys.
 
 **Component 3: alignment, snap and collect**
 - Every frame, each player's view-projection matrix projects 5 sample points per part (the center and 4
@@ -152,7 +158,7 @@ js/main.js          game object (POV.game): modes, states, loop, online sync
 ## Components 4–6 (levels, two players + power-ups, physics / effects / sound)
 
 ### Component 4: levels, scoring, lives (`scoring.js`, `screens.js`, `hud.js`, `levels.js`)
-- **3 levels of increasing difficulty:** more objects (6 → 12 → 18 pieces), more decoys (0 → 2 → 3 per object), tighter
+- **3 levels of increasing difficulty:** more pieces on screen (2 → 4 → 6 objects of 3 pieces each, i.e. 6 → 12 → 18 pieces), more decoys (0 → 2 → 3 per object), tighter
   tolerance (0.035 → 0.03 → 0.025), and **drifting pieces** from level 2 (`gen.drift`, `gen.driftTime` in `levels.js`).
 - **Manual snap.** Pieces no longer snap by themselves: press **Snap** when the view lines up.
   Aligned → merge. Close but wrong → a *failed attempt*, **−1 focus**. Far away → nothing happens (free).
@@ -193,6 +199,24 @@ js/main.js          game object (POV.game): modes, states, loop, online sync
   snap, merge, bounce, collect, power-up pickup, one distinct sound per power-up, explosion, being scrambled, failed snap, losing focus,
   gaining focus, hint, finishing a level, winning. **M** mutes.
 
+## Extra credit: the Trophy Room (`trophy.js`)
+
+After the last object of the last level, a small room opens. All 12 objects in the game have a framed spot on its walls
+(Levels 1–2 on the left, Level 3 on the right, each plinth has a band in its level's color):
+
+- objects you **collected** stand there solid and colored, in the color of the player who found them (gold in single player), slowly swaying;
+- objects you **missed** show only as a **dark shadow outline**;
+- the room fills in one object at a time (pop-in with sparkles and a sound), with a progress bar for how many you collected;
+- look straight at a frame to see its name, level and room, and who found it.
+
+Walk through the door (or press **Enter**) to get the results screen (it also shows the trophy count). The Trophy Room works in all modes; online,
+each player can walk around and see the other.
+
+Because the door only opens when a room is finished, a room can be **given up on** to leave objects unfound: press **X twice** (within 3 s) or use
+*Give up on this room* in the pause menu. The unfound objects vanish, score nothing, and become shadows in the Trophy Room. Online, either player's skip applies to both.
+
+For screenshots or a demo video: open `index.html?trophy=7` to go straight into the Trophy Room with 7 objects collected (any number 0–12; add `&mode=local2` for two players).
+
 ## How online play stays in sync
 
 - Both computers build the same rooms from the level seeds (`mulberry32`), so nothing about the level is sent. Gems are the same type
@@ -223,5 +247,5 @@ POV.Audio.play('snap')
 Per-player piece state (Component 5/6): `part.sv[p]` is player `p`'s depth factor, `part.off[p]` their scramble offset; after changing
 them call `puzzle.refreshPart(part, p)`. `part.s` is the construction depth (both players start from it).
 
-Tuning: edit `POV.LEVELS` in `js/levels.js` (`gen.decoys`, `gen.tolerance`, `gen.drift`, `gen.driftTime`, `gen.eyeGuard`, `gen.glowRange`)
+Tuning: edit `POV.LEVELS` in `js/levels.js` (`gen.decoys`, `gen.fakes`, `gen.tolerance`, `gen.drift`, `gen.driftTime`, `gen.eyeGuard`, `gen.glowRange`)
 and the constants at the top of `js/scoring.js` and `js/powerups.js`.

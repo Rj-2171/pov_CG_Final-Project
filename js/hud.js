@@ -158,6 +158,11 @@
       tile.querySelector('.icon').innerHTML = POV.shapeIcon(tile.dataset.shape, true);
     },
 
+    markMissed(roomIndex, puzzleIndex) {
+      const tile = this.el.list.querySelector(`.tile[data-key="${roomIndex}-${puzzleIndex}"]`);
+      if (tile) tile.classList.add('missed');
+    },
+
     // ---- messages -----------------------------------------------------------------
 
     message(text, seconds = 2.5) {
@@ -283,7 +288,7 @@
 
       // scoreboard
       if (this.board) {
-        this.setText(this.board.level, game.level.name);
+        this.setText(this.board.level, game.trophy ? 'Trophy Room' : game.level.name);
         this.setText(this.board.time, fmtTime(game.levelTime));
         this.board.players.forEach((b, i) => {
           const st = SC.stats[i];

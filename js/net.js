@@ -23,7 +23,7 @@
     { urls: 'stun:stun.cloudflare.com:3478' },
   ];
 
-  const RELAY_PREFIX = 'vantage-point-cg561/v1/';
+  const RELAY_PREFIX = 'pov-cg561/v1/';
 
   // ---- codes: JSON -> (deflate) -> base64url, prefixed so typos are caught -----
   const b64 = (bytes) => {
@@ -52,7 +52,7 @@
   }
   async function unpack(code) {
     const s = (code || '').replace(/\s+/g, '');
-    if (!s.startsWith('POV1')) throw new Error('That is not a Vantage Point code. Copy the whole code, starting with POV1.');
+    if (!s.startsWith('POV1')) throw new Error('That is not a POV code. Copy the whole code, starting with POV1.');
     let bytes;
     try { bytes = unb64(s.slice(5)); } catch (e) { throw new Error('The code looks cut off or has extra characters. Copy it again.'); }
     if (s[4] === 'z') {

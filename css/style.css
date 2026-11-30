@@ -289,3 +289,14 @@ button.big.go { margin-left: auto; margin-right: auto; }
 .gemlist { list-style: none; margin: 6px 0 0; padding: 0; font-size: 13px; text-align: left; }
 .gemlist li { margin: 3px 0; }
 .gemlist li span { display: inline-block; width: 24px; text-align: center; font-size: 16px; }
+
+/* Trophy Room (extra credit) */
+#trophy-ui { position: absolute; left: 50%; top: 56px; transform: translateX(-50%); width: min(520px, 90%); text-align: center; pointer-events: none; z-index: 5; }
+#trophy-ui .tbar { display: flex; gap: 12px; align-items: center; justify-content: center; background: rgba(255, 255, 255, 0.92); border-radius: 12px; padding: 8px 14px; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22); font-size: 14px; }
+#trophy-ui .tprog { flex: 1; min-width: 80px; height: 10px; border-radius: 5px; background: #ddd; overflow: hidden; }
+#trophy-ui .tprog i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ffd24d, #ff9d3d); transition: width 0.4s; }
+#trophy-ui .thint { margin-top: 6px; display: inline-block; background: rgba(20, 20, 24, 0.78); color: #fff; padding: 5px 12px; border-radius: 8px; font-size: 12px; }
+#trophy-ui.done .thint { display: none; }
+#hud.trophy .top-left, #hud.trophy .snapmsg, #hud.trophy .prow + .prow, #hud.trophy .hintkey { display: none !important; }
+.tile.missed { opacity: 0.5; filter: grayscale(1); }
+.tile.missed .name::after { content: ' (skipped)'; }

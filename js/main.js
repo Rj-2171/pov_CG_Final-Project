@@ -2,6 +2,8 @@
 // so other modules (scoring, power-ups, sounds, split screen) can hook in.
 //
 // Game states:  'menu' -> 'playing' <-> 'paused' -> 'won' -> 'menu'
+//               (after the last level the game stays 'playing' inside the Trophy Room, game.trophy = true,
+//                until someone walks out of its door: then 'won')
 // Game modes:   'single'  one player
 //               'local2'  two players, split screen, one keyboard
 //               'online'  two computers: each shows its own full-screen view and sends its
@@ -33,6 +35,7 @@
     level: null,
     room: null,
     puzzles: [],
+    fakes: [],          // decoy clusters in the current room (fakes.js)
     players: [],
     collected: 0,
     nextSlot: 0,
@@ -45,6 +48,8 @@
     nextTimer: null,    // { t, level }: next level starts when t reaches 0
     winTimer: 0,
     netTimer: 0,
+    trophy: false,      // true while in the Trophy Room (extra credit, trophy.js)
+    skipArmed: 0,       // seconds left to confirm "give up on this room" (X pressed once)
 
     init() {
       this.canvas = document.getElementById('gl');
@@ -71,6 +76,12 @@
       POV.Powerups.reset();
       const start = parseInt(params.get('level') || '1', 10) - 1;
       this.loadLevel(clamp(start, 0, POV.LEVELS.length - 1));
+      // ?trophy=N jumps straight into the Trophy Room with N objects collected (for screenshots/demos)
+      if (params.has('trophy')) {
+        this.start({ mode: params.get('mode') === 'local2' ? 'local2' : 'single', level: 0 });
+        POV.Trophy.debugFill(parseInt(params.get('trophy'), 10) || 0, this);
+        this.enterTrophyRoom();
+      }
       requestAnimationFrame((t) => this.loop(t));
     },
 
@@ -110,6 +121,9 @@
       POV.Scoring.reset(this.players.length);
       POV.Powerups.reset();
       POV.Particles.clear();
+      this.trophy = false;
+      this.skipArmed = 0;
+      POV.Trophy.reset();
       this.totalTime = 0;
       this.nextTimer = null;
       this.winTimer = 0;
@@ -138,7 +152,8 @@
       this.state = 'paused';
       this.hadLock = false;
       this.releaseLock();
-      document.getElementById('pause-restart').style.display = '';
+      document.getElementById('pause-restart').style.display = this.trophy ? 'none' : '';
+      document.getElementById('pause-skip').style.display = this.trophy ? 'none' : '';
       POV.Screens.show('pause');
     },
 
@@ -165,6 +180,9 @@
       this.mode = 'single';
       this.nextTimer = null;
       this.winTimer = 0;
+      this.trophy = false;
+      this.skipArmed = 0;
+      POV.Trophy.reset();
       this.setupPlayers('single', 0);
       POV.Scoring.reset(1);
       POV.Powerups.reset();
@@ -181,6 +199,7 @@
 
     // A level is a sequence of rooms; each room hides 2 objects.
     loadLevel(index) {
+      POV.Trophy.clearLevel(index); // a restarted level starts with no finds
       this.levelIndex = index;
       this.level = POV.LEVELS[index];
       this.levelCollected = 0;
@@ -200,6 +219,7 @@
       const rng = POV.util.mulberry32((this.level.seed || 1) * 31 + index);
       const gen = { ...(this.level.gen || {}), ...(this.roomDef.gen || {}) };
       this.puzzles = this.roomDef.puzzles.map((d, i) => new POV.Puzzle(i, d, this.room, gen, rng));
+      this.fakes = POV.Fakes.build(this.room, gen, POV.util.mulberry32((this.level.seed || 1) * 53 + index + 7), this.puzzles, this.roomDef);
       this.collected = 0; // in this room
       this.nextSlot = 0;
       this.players.forEach((p, i) => {
@@ -226,6 +246,7 @@
     onCollected(puzzle) {
       this.collected++;
       this.levelCollected++;
+      POV.Trophy.record(this.levelIndex, this.roomIndex, puzzle.index, puzzle.foundBy);
       POV.HUD.markCollected(this.roomIndex, puzzle.index);
       POV.HUD.updateCount(this);
       POV.events.emit('collected', {
@@ -235,14 +256,25 @@
       });
       const who = this.players[puzzle.foundBy];
       const by = this.players.length > 1 && who ? ` (${who.name})` : '';
-      if (this.collected < this.puzzles.length) {
+      if (!this.roomSettled()) {
         POV.HUD.message(`Found: ${puzzle.name}!${by}`);
         return;
       }
+      this.finishRoom(`Found: ${puzzle.name}!${by}`);
+    },
+
+    // Every object in this room is either collected or given up on.
+    roomSettled() {
+      const S = POV.Puzzle.STATE;
+      return this.puzzles.every((p) => p.state === S.COLLECTED || p.state === S.GONE);
+    },
+
+    // Room finished: open the door, or end the level / game.
+    finishRoom(prefix) {
       POV.events.emit('roomComplete', { room: this.roomDef, index: this.roomIndex });
       if (this.roomIndex + 1 < this.level.rooms.length) {
         this.room.openDoor();
-        POV.HUD.message(`Found: ${puzzle.name}!${by} Room clear: the door is open.`, 3.5);
+        POV.HUD.message(`${prefix} Room clear: the door is open.`, 3.5);
         return;
       }
       POV.events.emit('levelComplete', { level: this.level, index: this.levelIndex });
@@ -252,8 +284,44 @@
         POV.Screens.showLevelComplete(this, true, 7);
       } else {
         this.winTimer = 2.5;
-        POV.HUD.message(`Found: ${puzzle.name}!${by} That was the last one!`, 3);
+        POV.HUD.message(`${prefix} That was the last one! The Trophy Room is opening\u2026`, 3);
       }
+    },
+
+    // "Give up on this room" (X twice, or the pause menu): the objects not yet found are forfeited.
+    // They score nothing and show up as shadows in the Trophy Room. The door opens.
+    requestSkip() {
+      if (this.trophy || this.state !== 'playing') return;
+      if (this.skipArmed > 0) { this.skipRoom(false); return; }
+      if (!this.puzzles.some((p) => p.state === POV.Puzzle.STATE.SCATTERED)) return;
+      this.skipArmed = 3;
+      POV.HUD.message('Give up on this room? Press X again within 3 seconds. The objects you have not found become shadows in the Trophy Room.', 3);
+    },
+
+    skipRoom(fromNet) {
+      if (this.trophy || this.state === 'menu' || this.state === 'won') return;
+      const left = this.puzzles.filter((p) => p.state === POV.Puzzle.STATE.SCATTERED);
+      if (!left.length) return;
+      this.skipArmed = 0;
+      if (!fromNet && this.mode === 'online') POV.Net.send({ t: 'skip', l: this.levelIndex, r: this.roomIndex });
+      for (const p of left) {
+        p.forfeit();
+        POV.HUD.markMissed(this.roomIndex, p.index);
+      }
+      POV.events.emit('roomSkipped', { room: this.roomDef, index: this.roomIndex });
+      if (this.roomSettled()) this.finishRoom('Skipped.');
+      else POV.HUD.message('Skipped. The last snap is still finishing\u2026');
+    },
+
+    // ---- Trophy Room (extra credit) ----------------------------------------------------
+
+    enterTrophyRoom() {
+      this.trophy = true;
+      this.nextTimer = null;
+      this.winTimer = 0;
+      this.skipArmed = 0;
+      POV.Screens.hide();
+      POV.Trophy.enter(this);
     },
 
     nextLevelNow() {
@@ -266,6 +334,7 @@
 
     finishGame() {
       this.state = 'won';
+      POV.Trophy.finish();
       this.releaseLock();
       POV.events.emit('gameWon', {});
       POV.Screens.showWin(this);
@@ -303,7 +372,7 @@
     statePacket() {
       const me = this.players[this.localSlot];
       return {
-        l: this.levelIndex, r: this.roomIndex, ...me.poseForNet(),
+        l: this.levelIndex, r: this.roomIndex, tr: this.trophy ? 1 : 0, ...me.poseForNet(),
         s: POV.Scoring.exportState(me.id), ho: POV.Powerups.held[me.id], w: this.state === 'won' ? 1 : 0,
       };
     },
@@ -328,7 +397,8 @@
         if (this.mode !== 'online') return;
         const rp = this.players.find((p) => !p.local);
         if (!rp) return;
-        if (m.l === this.levelIndex && m.r === this.roomIndex) rp.setNetPose(m);
+        const sameRoom = this.trophy ? !!m.tr : !m.tr && m.l === this.levelIndex && m.r === this.roomIndex;
+        if (sameRoom) rp.setNetPose(m);
         POV.Scoring.importState(rp.id, m.s);
         POV.Powerups.held[rp.id] = m.ho || null;
       });
@@ -342,6 +412,9 @@
       on('net:snap', (m) => {
         const pz = this.puzzleFor(m);
         if (pz && pz.state === POV.Puzzle.STATE.SCATTERED) pz.startMerge(m.p, this);
+      });
+      on('net:skip', (m) => {
+        if (m.l === this.levelIndex && m.r === this.roomIndex) this.skipRoom(true);
       });
       on('net:room', (m) => {
         if (m.l === this.levelIndex && m.r === this.roomIndex + 1) this.advanceRoom(true);
@@ -395,6 +468,10 @@
 
       // The level-complete card can be skipped with Enter (the mouse is captured while playing).
       if (this.nextTimer && I.wasPressed('Enter')) this.nextLevelNow();
+      // Trophy Room: Enter leaves for the results screen. X (twice) gives up on the current room.
+      if (this.trophy && this.state === 'playing' && I.wasPressed('Enter')) this.finishGame();
+      if (I.wasPressed('KeyX')) this.requestSkip();
+      if (this.skipArmed > 0) this.skipArmed = Math.max(0, this.skipArmed - dt);
 
       const st = this.state;
       // 'paused' freezes everything except in online games, where the world keeps going.
@@ -431,11 +508,14 @@
         if (p.local) p.update(dt, POV.Input, this.room);
         else p.updateRemote(dt);
       }
-      if (this.localPlayers.some((p) => this.room.atDoor(p.pos))) this.advanceRoom(false);
+      if (this.localPlayers.some((p) => this.room.atDoor(p.pos))) {
+        if (this.trophy) this.finishGame(); // out of the Trophy Room: results
+        else this.advanceRoom(false);
+      }
     },
 
     stepWorld(dt, cams, locals, live) {
-      if (live) {
+      if (live && !this.trophy) {
         this.levelTime += dt;
         this.totalTime += dt;
       }
@@ -444,13 +524,16 @@
       if (live) {
         // what each local player asked for this frame
         for (const p of locals) {
-          if (p.act.snap) POV.Scoring.trySnap(p.id, this);
-          if (p.act.hint) POV.Scoring.useHint(p.id, this);
-          if (p.act.use) POV.Powerups.use(p.id, this);
+          if (!this.trophy) {
+            if (p.act.snap) POV.Scoring.trySnap(p.id, this);
+            if (p.act.hint) POV.Scoring.useHint(p.id, this);
+            if (p.act.use) POV.Powerups.use(p.id, this);
+          }
           p.act.snap = p.act.hint = p.act.use = false;
         }
         POV.Scoring.update(dt, this);
         POV.Powerups.update(dt, this);
+        POV.Trophy.update(dt, this);
 
         // "getting close" ping for each local player
         for (const p of locals) {
@@ -474,7 +557,7 @@
       }
       if (this.winTimer > 0) {
         this.winTimer -= dt;
-        if (this.winTimer <= 0) this.finishGame();
+        if (this.winTimer <= 0) this.enterTrophyRoom();
       }
     },
 
@@ -489,12 +572,14 @@
         r.beginView(vp, cams[i]);
         this.room.draw(r, { fade: fx.xray > 0 ? 0.18 : 1 });
         PU.drawOpaque(r, this.time);
+        POV.Trophy.draw(r, this.time, this);
         for (const pz of this.puzzles) pz.drawOpaque(r, this.time, me.id, fx);
         for (const pl of this.players) {
           if (pl !== me || pl.mode === 'third') pl.draw(r);
         }
         PU.drawTransparent(r, this.time);
         for (const pz of this.puzzles) pz.drawTransparent(r, me.id, fx, this.time);
+        POV.Fakes.draw(r, this.fakes, this.time, fx.xray > 0);
         POV.Particles.draw(r, cams[i], vp);
       });
     },
