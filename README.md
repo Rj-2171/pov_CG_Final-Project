@@ -86,51 +86,6 @@ Nothing needs to run on a server.
 | Pause · mute | Esc or P · M | |
 
 On the level-complete card, **Enter** skips the countdown.
-
-## Components 4–6 (levels, two players + power-ups, physics / effects / sound)
-
-### Component 4: levels, scoring, lives (`scoring.js`, `screens.js`, `hud.js`, `levels.js`)
-- **3 levels of increasing difficulty:** more objects (6 → 12 → 18 pieces), more decoys (0 → 2 → 3 per object), tighter
-  tolerance (0.035 → 0.03 → 0.025), and **drifting pieces** from level 2 (`gen.drift`, `gen.driftTime` in `levels.js`).
-- **Manual snap.** Pieces no longer snap by themselves: press **Snap** when the view lines up.
-  Aligned → merge. Close but wrong → a *failed attempt*, **−1 focus**. Far away → nothing happens (free).
-- **Score** per object = (100 + time bonus − hint penalty) × level multiplier. Time bonus is 150 − 1.25 per second since your
-  last find (or room start). Each hint used costs 40. Minimum 30. Multiplier 1.0 / 1.25 / 1.5.
-- **Focus meter = lives** (3 pips). It drains slowly over time (0.015 / 0.02 / 0.025 per second by level), a failed snap costs 1,
-  and **+1 focus every 400 points**. At 0 you are **dazed** for 5 s (40% speed, can't snap, −25 points), then restart with 1 focus.
-- **Hints:** **Q** lights a beam over the nearest hidden viewpoint for 6 s (12 s cooldown) and costs points on your next find.
-- **Screens/HUD:** start menu (mode + starting level + controls), pause (Esc / P: resume, restart level, quit), level-complete summary,
-  win screen (winner = most objects, then score), collection checklist, scoreboard with both players' score / objects / focus,
-  per-player bar (score, focus, held power-up, active effects, "getting closer" meter, snap prompt).
-
-### Component 5: two players and power-ups (`powerups.js`, `main.js`, `puzzle.js`)
-- **Split screen:** each player has their own camera, projection, viewport and HUD. Each player also sees **their own copy of the
-  pieces' depths** (`part.sv[player]`), so drifting and scrambling only affect the player they target. Both compete for the same objects.
-- **5 power-ups.** Glowing gems float in each room (4 per room, respawn after 18 s); walk into one to hold it (one at a time),
-  press *use*:
-
-  | Power-up | Effect (visual) | Sound |
-  |---|---|---|
-  | Silhouette hint | dark ghost of the nearest object where it will form + big silhouette panel, 8 s | rising shimmer |
-  | Slow drift | your drifting pieces crawl (×0.15), frosty tint + motes, 10 s | descending whoosh |
-  | X-ray lens | walls/platforms see-through on a dark backdrop, decoys fade, real pieces glow, purple lens, 8 s | sci-fi hum |
-  | Scramble | **thrown** (gravity arc) at your rival; if it lands within 3.2 m their pieces are knocked 1.4–2.6 m out of line and ease back over 8 s, so they can't snap meanwhile | whoosh + boom (victim: glitch) |
-  | Focus refill | focus to full, cures dazed, golden sparkles | rising arpeggio |
-
-  *Scramble* only appears in two-player games, and *Slow drift* only on levels where pieces drift.
-
-### Component 6: physics, effects, sound (`player.js`, `particles.js`, `audio.js`, `powerups.js`, `puzzle.js`)
-- **Smooth camera/movement:** walking has acceleration (14 m/s²) and deceleration (18 m/s²); arrow-key turning, look and third-person
-  zoom ease in and out; screen shake (focus loss, scramble) is applied to what is drawn but never to the alignment test.
-- **Drifting pieces** move with ease-in/ease-out legs, so they speed up and slow down (`Puzzle.updateDrift`). Each piece's allowed depth
-  range is precomputed so a drifting piece never leaves the room. The solution stays solvable: from the hidden eye every depth projects the same.
-- **Gravity:** the merged object falls and bounces (existing), and the scramble projectile follows a gravity arc (−9.8 m/s²) and explodes on walls, floor, platforms or near a player.
-- **Particles** (GPU point sprites, additive, 3000 max): burst on snap, bigger flash on merge, dust on bounces, shelf sparkle,
-  power-up rings, scramble explosion, X-ray / slow motes, level-complete confetti.
-- **Sounds** (Web Audio, synthesized): getting close (pings that speed up and rise in pitch as alignment improves, panned per player),
-  snap, merge, bounce, collect, power-up pickup, one distinct sound per power-up, explosion, being scrambled, failed snap, losing focus,
-  gaining focus, hint, finishing a level, winning. **M** mutes.
-
 ## File layout
 
 ```
@@ -193,6 +148,50 @@ js/main.js          game object (POV.game): modes, states, loop, online sync
 - Snap sequence: the parts move along their view rays back to depth 1 and merge into the object while the
   decoys fade out. The object falls under gravity, bounces with restitution 0.45, then flies along an arc
   while scaling down and rotating to face the room. It lands on the room's shelf, and its HUD icon fills in with color.
+
+## Components 4–6 (levels, two players + power-ups, physics / effects / sound)
+
+### Component 4: levels, scoring, lives (`scoring.js`, `screens.js`, `hud.js`, `levels.js`)
+- **3 levels of increasing difficulty:** more objects (6 → 12 → 18 pieces), more decoys (0 → 2 → 3 per object), tighter
+  tolerance (0.035 → 0.03 → 0.025), and **drifting pieces** from level 2 (`gen.drift`, `gen.driftTime` in `levels.js`).
+- **Manual snap.** Pieces no longer snap by themselves: press **Snap** when the view lines up.
+  Aligned → merge. Close but wrong → a *failed attempt*, **−1 focus**. Far away → nothing happens (free).
+- **Score** per object = (100 + time bonus − hint penalty) × level multiplier. Time bonus is 150 − 1.25 per second since your
+  last find (or room start). Each hint used costs 40. Minimum 30. Multiplier 1.0 / 1.25 / 1.5.
+- **Focus meter = lives** (3 pips). It drains slowly over time (0.015 / 0.02 / 0.025 per second by level), a failed snap costs 1,
+  and **+1 focus every 400 points**. At 0 you are **dazed** for 5 s (40% speed, can't snap, −25 points), then restart with 1 focus.
+- **Hints:** **Q** lights a beam over the nearest hidden viewpoint for 6 s (12 s cooldown) and costs points on your next find.
+- **Screens/HUD:** start menu (mode + starting level + controls), pause (Esc / P: resume, restart level, quit), level-complete summary,
+  win screen (winner = most objects, then score), collection checklist, scoreboard with both players' score / objects / focus,
+  per-player bar (score, focus, held power-up, active effects, "getting closer" meter, snap prompt).
+
+### Component 5: two players and power-ups (`powerups.js`, `main.js`, `puzzle.js`)
+- **Split screen:** each player has their own camera, projection, viewport and HUD. Each player also sees **their own copy of the
+  pieces' depths** (`part.sv[player]`), so drifting and scrambling only affect the player they target. Both compete for the same objects.
+- **5 power-ups.** Glowing gems float in each room (4 per room, respawn after 18 s); walk into one to hold it (one at a time),
+  press *use*:
+
+  | Power-up | Effect (visual) | Sound |
+  |---|---|---|
+  | Silhouette hint | dark ghost of the nearest object where it will form + big silhouette panel, 8 s | rising shimmer |
+  | Slow drift | your drifting pieces crawl (×0.15), frosty tint + motes, 10 s | descending whoosh |
+  | X-ray lens | walls/platforms see-through on a dark backdrop, decoys fade, real pieces glow, purple lens, 8 s | sci-fi hum |
+  | Scramble | **thrown** (gravity arc) at your rival; if it lands within 3.2 m their pieces are knocked 1.4–2.6 m out of line and ease back over 8 s, so they can't snap meanwhile | whoosh + boom (victim: glitch) |
+  | Focus refill | focus to full, cures dazed, golden sparkles | rising arpeggio |
+
+  *Scramble* only appears in two-player games, and *Slow drift* only on levels where pieces drift.
+
+### Component 6: physics, effects, sound (`player.js`, `particles.js`, `audio.js`, `powerups.js`, `puzzle.js`)
+- **Smooth camera/movement:** walking has acceleration (14 m/s²) and deceleration (18 m/s²); arrow-key turning, look and third-person
+  zoom ease in and out; screen shake (focus loss, scramble) is applied to what is drawn but never to the alignment test.
+- **Drifting pieces** move with ease-in/ease-out legs, so they speed up and slow down (`Puzzle.updateDrift`). Each piece's allowed depth
+  range is precomputed so a drifting piece never leaves the room. The solution stays solvable: from the hidden eye every depth projects the same.
+- **Gravity:** the merged object falls and bounces (existing), and the scramble projectile follows a gravity arc (−9.8 m/s²) and explodes on walls, floor, platforms or near a player.
+- **Particles** (GPU point sprites, additive, 3000 max): burst on snap, bigger flash on merge, dust on bounces, shelf sparkle,
+  power-up rings, scramble explosion, X-ray / slow motes, level-complete confetti.
+- **Sounds** (Web Audio, synthesized): getting close (pings that speed up and rise in pitch as alignment improves, panned per player),
+  snap, merge, bounce, collect, power-up pickup, one distinct sound per power-up, explosion, being scrambled, failed snap, losing focus,
+  gaining focus, hint, finishing a level, winning. **M** mutes.
 
 ## How online play stays in sync
 
