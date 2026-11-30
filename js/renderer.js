@@ -74,9 +74,12 @@
       gl.enable(gl.SCISSOR_TEST);
       gl.viewport(vp.x, vp.y, vp.w, vp.h);
       gl.scissor(vp.x, vp.y, vp.w, vp.h);
+      if (vp.clear) gl.clearColor(vp.clear[0], vp.clear[1], vp.clear[2], 1); // e.g. dark backdrop for the X-ray lens
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      if (vp.clear) { const c = this.lighting.clearColor; gl.clearColor(c[0], c[1], c[2], 1); }
       gl.useProgram(this.shader.prog);
-      gl.uniformMatrix4fv(u.uViewProj, false, cam.viewProj);
+      // renderViewProj = viewProj plus screen shake (alignment tests keep using the steady one)
+      gl.uniformMatrix4fv(u.uViewProj, false, cam.renderViewProj || cam.viewProj);
       gl.uniform3fv(u.uEye, cam.eye);
       gl.uniform3fv(u.uAmbient, L.ambient);
       gl.uniform3fv(u.uLightDir, L.lightDir);

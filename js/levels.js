@@ -7,7 +7,11 @@
 // ramps:     wedges rising from 0 to h toward `dir` ('+x' | '-x' | '+z' | '-z')
 // puzzles:   eye = [x, z] where the player must stand (eye height comes from
 //            the surface there), target = [x, y, z] where the object forms.
-// gen:       difficulty tuning, merged over DEFAULT_GEN in puzzle.js
+// gen:       difficulty tuning, merged over DEFAULT_GEN in puzzle.js. Per level:
+//              decoys     junk pieces floating near the real ones
+//              tolerance  how exact the alignment must be (smaller = harder)
+//              drift      how far pieces slide in depth per leg (0 = they stay still)
+//              driftTime  seconds per drift leg [min, max] (smaller = faster)
 (function () {
   'use strict';
   const POV = (window.POV = window.POV || {});
@@ -29,7 +33,7 @@
     {
       name: 'Level 1',
       seed: 101,
-      gen: { decoys: 0, tolerance: 0.035 },
+      gen: { decoys: 0, tolerance: 0.035, drift: 0 },
       rooms: [
         room({
           name: 'Warm-up',
@@ -44,7 +48,7 @@
     {
       name: 'Level 2',
       seed: 202,
-      gen: { decoys: 2, tolerance: 0.03 },
+      gen: { decoys: 2, tolerance: 0.03, drift: 0.3, driftTime: [4, 7] },
       rooms: [
         room({
           name: 'The Balcony',
@@ -73,7 +77,7 @@
     {
       name: 'Level 3',
       seed: 303,
-      gen: { decoys: 3, tolerance: 0.025 },
+      gen: { decoys: 3, tolerance: 0.025, drift: 0.55, driftTime: [3, 5.5] },
       rooms: [
         room({
           name: 'Music Hall',

@@ -157,14 +157,17 @@
       ];
     }
 
-    draw(r) {
+    // opts.fade < 1 makes walls, ceiling and platforms see-through (X-ray lens power-up).
+    draw(r, opts = {}) {
+      const A = opts.fade === undefined ? 1 : opts.fade;
       const { w, d, h } = this;
       const T = M4.translation, S = M4.scaling;
       const tex = r.tex;
       const floorOpts = { tex: tex.floor, triplanar: true, triScale: 0.5, spec: 0.15, shininess: 24 };
       const tint = this.tint;
-      const wallOpts = { tex: tex.wall, triplanar: true, triScale: 0.25, spec: 0.05, shininess: 8, color: tint };
+      const wallOpts = { tex: tex.wall, triplanar: true, triScale: 0.25, spec: 0.05, shininess: 8, color: tint, alpha: A };
       const woodOpts = { tex: tex.wood, triplanar: true, triScale: 0.5, spec: 0.2, shininess: 20 };
+      const solidOpts = { ...woodOpts, alpha: A };
 
       r.draw(r.meshes.plane, M4.chain(T([0, 0, 0]), S([w, 1, d])), floorOpts);
       r.draw(r.meshes.plane, M4.chain(T([0, h, 0]), M4.rotationX(Math.PI), S([w, 1, d])), {
@@ -187,10 +190,10 @@
       r.draw(r.meshes.cube, M4.chain(T([-w / 2 + 0.03, 0.1, 0]), S([0.06, 0.2, d])), trim);
 
       for (const p of this.level.platforms || []) {
-        r.draw(r.meshes.cube, M4.chain(T([p.x, p.h / 2, p.z]), S([p.w, p.h, p.d])), woodOpts);
+        r.draw(r.meshes.cube, M4.chain(T([p.x, p.h / 2, p.z]), S([p.w, p.h, p.d])), solidOpts);
         // dark edge strip on top so elevations are easy to read
         r.draw(r.meshes.cube, M4.chain(T([p.x, p.h + 0.02, p.z]), S([p.w + 0.04, 0.04, p.d + 0.04])), {
-          color: [0.3, 0.2, 0.12], spec: 0.1,
+          color: [0.3, 0.2, 0.12], spec: 0.1, alpha: A,
         });
       }
 
@@ -198,7 +201,7 @@
       for (const rp of this.level.ramps || []) {
         const alongX = rp.dir === '+x' || rp.dir === '-x';
         const sc = alongX ? [rp.d, rp.h, rp.w] : [rp.w, rp.h, rp.d];
-        r.draw(r.meshes.wedge, M4.chain(T([rp.x, 0, rp.z]), M4.rotationY(rot[rp.dir]), S(sc)), woodOpts);
+        r.draw(r.meshes.wedge, M4.chain(T([rp.x, 0, rp.z]), M4.rotationY(rot[rp.dir]), S(sc)), solidOpts);
       }
 
       // Door: frame + panel that slides up, glowing doorway behind it.

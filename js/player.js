@@ -15,6 +15,8 @@
   const GRAVITY = -18;
   const WALK = 4.0;
   const SLOW = 1.0;
+  const ACCEL = 14;  // m/s^2 speeding up to the target walk speed
+  const DECEL = 18;  // m/s^2 slowing down when keys are released
   const TURN = 1.9; // rad/s for arrow-key turning
   const MOUSE_SENS = 0.0025;
   const FOV = (60 * Math.PI) / 180;
@@ -29,8 +31,11 @@
       slow: ['ShiftLeft', 'ShiftRight'],
       toggleView: ['KeyV'],
       zoomIn: ['Equal'], zoomOut: ['Minus'],
+      snap: ['Space'],        // (left mouse click also snaps)
+      use: ['KeyE'],          // use the held power-up
+      hint: ['KeyQ'],         // light beacon over the nearest hidden viewpoint (costs points)
     },
-    // Example second-player layout for split screen (Part 5):
+    // Second-player layout for split screen on one keyboard:
     p2: {
       forward: ['KeyI'], back: ['KeyK'], left: ['KeyJ'], right: ['KeyL'],
       turnLeft: ['KeyU'], turnRight: ['KeyO'],
@@ -38,6 +43,9 @@
       slow: ['KeyN'],
       toggleView: ['KeyB'],
       zoomIn: ['BracketRight'], zoomOut: ['BracketLeft'],
+      snap: ['Enter'],
+      use: ['Semicolon'],
+      hint: ['Quote'],
     },
   };
 
@@ -54,7 +62,16 @@
       this.vy = 0;
       this.mode = 'first';
       this.orbitDist = 2.6;
-      this.speedScale = 1; // hook for power-ups / physics (Part 5/6)
+      this.orbitTarget = 2.6;
+      this.speedScale = 1; // hook for power-ups / physics
+      this.local = opts.local !== false; // false = driven by the network (other computer)
+      this.vel = [0, 0];       // horizontal velocity (x, z): walking accelerates and decelerates
+      this.turnVel = 0;        // smoothed key-turn rates
+      this.lookVel = 0;
+      this.stun = 0;           // seconds of "dazed" left (set by scoring when focus runs out)
+      this.shake = 0;          // camera shake amount, decays on its own
+      this.act = { snap: false, use: false, hint: false };
+      this.net = null;         // latest network pose for remote players
     }
 
     respawn(spawn, room) {
@@ -63,6 +80,9 @@
       this.yaw = spawn.yaw || 0;
       this.pitch = 0;
       this.vy = 0;
+      this.vel = [0, 0];
+      this.turnVel = this.lookVel = 0;
+      if (this.net) this.net.pos = this.pos.slice();
     }
 
     // Teleport so the eye sits exactly at `eye` looking at `target` (debug).
@@ -92,41 +112,62 @@
         POV.events.emit('viewChanged', { player: this, mode: this.mode });
       }
 
-      // Looking: arrow keys always, mouse for players that own it.
+      // One-shot actions for the game loop (snap / power-up / hint).
+      this.act.snap = input.wasPressed(c.snap) || (this.useMouse && input.clicks > 0);
+      this.act.use = input.wasPressed(c.use);
+      this.act.hint = input.wasPressed(c.hint);
+
+      // Looking: arrow keys ease in and out; the mouse is applied directly.
       let turn = 0, look = 0;
       if (input.down(c.turnRight)) turn += 1;
       if (input.down(c.turnLeft)) turn -= 1;
       if (input.down(c.lookUp)) look += 1;
       if (input.down(c.lookDown)) look -= 1;
-      this.yaw += turn * TURN * dt;
-      this.pitch += look * TURN * 0.7 * dt;
+      const kt = 1 - Math.exp(-dt * 9);
+      this.turnVel += (turn * TURN - this.turnVel) * kt;
+      this.lookVel += (look * TURN * 0.7 - this.lookVel) * kt;
+      this.yaw += this.turnVel * dt;
+      this.pitch += this.lookVel * dt;
       if (this.useMouse) {
         const [mdx, mdy] = input.consumeMouse();
         this.yaw += mdx * MOUSE_SENS;
         this.pitch -= mdy * MOUSE_SENS;
-        if (input.wheel) this.orbitDist += input.wheel * 0.25;
+        if (input.wheel) this.orbitTarget += input.wheel * 0.25;
       }
-      if (input.down(c.zoomIn)) this.orbitDist -= 2 * dt;
-      if (input.down(c.zoomOut)) this.orbitDist += 2 * dt;
-      this.orbitDist = clamp(this.orbitDist, 1.5, 3.0);
+      if (input.down(c.zoomIn)) this.orbitTarget -= 2 * dt;
+      if (input.down(c.zoomOut)) this.orbitTarget += 2 * dt;
+      this.orbitTarget = clamp(this.orbitTarget, 1.5, 3.0);
+      this.orbitDist += (this.orbitTarget - this.orbitDist) * (1 - Math.exp(-dt * 8)); // smooth zoom
       const [pmin, pmax] = this.pitchLimits();
       this.pitch = clamp(this.pitch, pmin, pmax);
 
-      // Walking on the horizontal plane, relative to yaw.
+      // Walking: the target velocity comes from the keys, and the real velocity
+      // accelerates toward it (and decelerates to a stop), so movement eases in and out.
       let mx = 0, mz = 0;
       if (input.down(c.forward)) mz += 1;
       if (input.down(c.back)) mz -= 1;
       if (input.down(c.right)) mx += 1;
       if (input.down(c.left)) mx -= 1;
+      let wx = 0, wz = 0;
       if (mx || mz) {
         const len = Math.hypot(mx, mz);
-        const speed = (input.down(c.slow) ? SLOW : WALK) * this.speedScale;
+        const speed = (input.down(c.slow) ? SLOW : WALK) * this.speedScale * (this.stun > 0 ? 0.4 : 1);
         const f = [Math.sin(this.yaw), -Math.cos(this.yaw)];
         const r = [Math.cos(this.yaw), Math.sin(this.yaw)];
-        const dx = ((f[0] * mz + r[0] * mx) / len) * speed * dt;
-        const dz = ((f[1] * mz + r[1] * mx) / len) * speed * dt;
-        this.tryMove(dx, dz, room);
+        wx = ((f[0] * mz + r[0] * mx) / len) * speed;
+        wz = ((f[1] * mz + r[1] * mx) / len) * speed;
       }
+      const dvx = wx - this.vel[0], dvz = wz - this.vel[1];
+      const dl = Math.hypot(dvx, dvz);
+      if (dl > 1e-6) {
+        const k = Math.min(1, ((mx || mz ? ACCEL : DECEL) * dt) / dl);
+        this.vel[0] += dvx * k;
+        this.vel[1] += dvz * k;
+      }
+      if (Math.hypot(this.vel[0], this.vel[1]) < 1e-3 && !(mx || mz)) this.vel = [0, 0];
+      if (this.vel[0] || this.vel[1]) this.tryMove(this.vel[0] * dt, this.vel[1] * dt, room);
+
+      if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 1.6);
 
       // Vertical: stick to the ground when walking, fall with gravity off edges.
       const ground = room.groundUnder(this.pos[0], this.pos[2], this.pos[1], RADIUS, STEP);
@@ -142,6 +183,28 @@
         this.pos[1] = ground;
         this.vy = 0;
       }
+    }
+
+    // Pose to send to the other computer.
+    poseForNet() {
+      return { p: this.pos.map((v) => +v.toFixed(3)), y: +this.yaw.toFixed(3), pt: +this.pitch.toFixed(3), m: this.mode === 'first' ? 0 : 1 };
+    }
+
+    // A player on the other computer: glide toward the last pose we received.
+    setNetPose(msg) {
+      if (!this.net) this.net = { pos: msg.p.slice(), yaw: msg.y, pitch: msg.pt };
+      this.net.pos = msg.p; this.net.yaw = msg.y; this.net.pitch = msg.pt;
+      this.mode = msg.m ? 'third' : 'first';
+    }
+
+    updateRemote(dt) {
+      if (!this.net) return;
+      const k = 1 - Math.exp(-dt * 14);
+      for (let i = 0; i < 3; i++) this.pos[i] += (this.net.pos[i] - this.pos[i]) * k;
+      let dy = this.net.yaw - this.yaw;
+      dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      this.yaw += dy * k;
+      this.pitch += (this.net.pitch - this.pitch) * k;
     }
 
     tryMove(dx, dz, room) {
@@ -171,11 +234,20 @@
       }
       const view = M4.lookAt(eye, target, [0, 1, 0]);
       const proj = M4.perspective(FOV, aspect, 0.05, 120);
+      const viewProj = M4.multiply(proj, view);
+      // Shake is only applied to what is drawn, never to the alignment test.
+      let renderViewProj = viewProj;
+      if (this.shake > 0.001) {
+        const a = Math.min(1, this.shake) * 0.12;
+        const dist = V3.distance(eye, target) || 1;
+        const t2 = V3.add(target, [(Math.random() - 0.5) * a * dist, (Math.random() - 0.5) * a * dist, (Math.random() - 0.5) * a * dist]);
+        renderViewProj = M4.multiply(proj, M4.lookAt(eye, t2, [0, 1, 0]));
+      }
       return {
-        eye, target, view, proj,
-        viewProj: M4.multiply(proj, view),
+        eye, target, view, proj, viewProj, renderViewProj,
         forward: V3.normalize(V3.sub(target, eye)),
         mode: this.mode,
+        playerIndex: this.id,
       };
     }
 

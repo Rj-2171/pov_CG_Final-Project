@@ -9,31 +9,178 @@
 <body>
   <canvas id="gl"></canvas>
 
-  <div id="hud">
+  <!-- In-game HUD (hidden on the menu). Per-player parts are built by hud.js into #views. -->
+  <div id="hud" style="display:none">
     <div class="panel top-left">
       <div class="head"><span id="hud-level" class="level"></span><span id="hud-count" class="count"></span></div>
       <div id="hud-room" class="room"></div>
       <div id="hud-list"></div>
     </div>
-    <div class="panel top-right">
-      <div class="label">Getting closer?</div>
-      <div class="meter"><div id="hud-meter-fill"></div></div>
-      <div id="hud-mode" class="mode"></div>
-    </div>
+    <div id="hud-board" class="panel"></div>
     <div id="hud-msg"></div>
-    <div id="crosshair"></div>
+    <div id="views"></div>
+    <div id="netbadge"></div>
+    <div id="lockhint">Click the game to capture the mouse · Esc releases it</div>
   </div>
 
-  <div id="prompt">
-    <div class="card">
-      <h1>Vantage Point</h1>
-      <p>Floating pieces hide an object. Find the spot where they line up.</p>
-      <p class="keys">
-        <b>Click</b> to start &nbsp;·&nbsp; <b>WASD</b> walk &nbsp;·&nbsp; <b>Mouse / arrows</b> look<br />
-        <b>Shift</b> walk slowly &nbsp;·&nbsp; <b>V</b> change view
-      </p>
-      <p class="tip">The pieces glow when you're close. Find both objects to open the door.</p>
-    </div>
+  <!-- Screens: start menu, online connect, pause, level complete, win -->
+  <div id="screens">
+    <section id="scr-menu" class="screen">
+      <div class="card wide">
+        <h1>Vantage Point</h1>
+        <p class="sub">Floating pieces hide an object. Find the one spot where they line up, then snap them together.</p>
+        <div class="levelpick">
+          <label for="menu-level">Start at</label>
+          <select id="menu-level"></select>
+        </div>
+        <div class="btns">
+          <button class="big" data-start="single"><b>1 Player</b><span>Race the clock</span></button>
+          <button class="big" data-start="local2"><b>2 Players · one computer</b><span>Split screen, shared keyboard</span></button>
+          <button class="big" data-start="online"><b>2 Players · two computers</b><span>Online, no server needed</span></button>
+        </div>
+        <details class="how">
+          <summary>How to play and controls</summary>
+          <div class="cols">
+            <div>
+              <h3>Goal</h3>
+              <p>Each room hides objects built from floating pieces. From almost anywhere they look like junk; from one hidden spot they line up into a heart, a key, a rocket&hellip;
+              Walk (and climb ramps) until the <b>Getting closer?</b> meter fills, then press <b>snap</b>.
+              Snap too early and you lose <b>focus</b>. In two-player games, whoever finds the most objects wins.</p>
+              <p>Grab floating <b>gems</b> for power-ups (look straight at one to see what it is; a grabbed gem is gone for that room). Press <b>use</b> to fire it.</p>
+              <ul class="gemlist">
+                <li><span>👁</span><b>Hint Eye</b> shows a ghost of the nearest hidden object</li>
+                <li><span>⏳</span><b>Hourglass</b> slows drifting pieces</li>
+                <li><span>🌙</span><b>X-Ray Moon</b> see through walls, decoys fade, real pieces glow</li>
+                <li><span>💣</span><b>Scramble Bomb</b> throw it at your rival (2-player only)</li>
+                <li><span>➕</span><b>Focus Plus</b> refills your focus lives</li>
+              </ul>
+            </div>
+            <table>
+              <tr><th></th><th>Player 1</th><th>Player 2</th></tr>
+              <tr><td>Move</td><td>W A S D</td><td>I J K L</td></tr>
+              <tr><td>Look</td><td>Mouse or arrows</td><td>U / O turn · Y / H up / down</td></tr>
+              <tr><td>Snap</td><td>Space or click</td><td>Enter</td></tr>
+              <tr><td>Use power-up</td><td>E</td><td>;</td></tr>
+              <tr><td>Hint beam</td><td>Q</td><td>'</td></tr>
+              <tr><td>Slow walk</td><td>Shift</td><td>N</td></tr>
+              <tr><td>1st / 3rd person</td><td>V</td><td>B</td></tr>
+              <tr><td>Pause · mute</td><td colspan="2">Esc or P · M</td></tr>
+            </table>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section id="scr-online" class="screen hidden">
+      <div class="card wide">
+        <h2>Play on two computers</h2>
+        <p class="note">No game server: your two browsers connect directly. The host gets a 6-digit code, the friend types it, done. Both of you open the same link (or the same <code>index.html</code>).</p>
+        <div class="tabs">
+          <button id="tab-host" class="on">I'm hosting</button>
+          <button id="tab-join">I'm joining</button>
+        </div>
+
+        <div id="pane-host">
+          <div class="step">
+            <div class="n">1</div>
+            <div class="body">
+              <button id="host-quick" class="big go"><b>Get a 6-digit code</b></button>
+              <div id="host-code" class="bigcode hidden"></div>
+              <label id="host-hint" class="hidden">Tell your friend this code. They choose &ldquo;I'm joining&rdquo; and type it. You'll connect automatically.</label>
+            </div>
+          </div>
+          <details class="manual">
+          <summary>Short code not working? Swap long codes instead (no outside service at all)</summary>
+          <div class="step">
+            <div class="n">1</div>
+            <div class="body">
+              <button id="host-create">Create invite code</button>
+              <textarea id="host-offer" readonly placeholder="Your invite code will appear here"></textarea>
+              <button id="host-copy" class="small" disabled>Copy</button>
+            </div>
+          </div>
+          <div class="step">
+            <div class="n">2</div>
+            <div class="body">
+              <label>Send it to your friend. Paste the <b>reply code</b> they send back:</label>
+              <textarea id="host-answer" placeholder="Paste your friend's reply code here"></textarea>
+              <button id="host-connect" disabled>Connect</button>
+            </div>
+          </div>
+          </details>
+        </div>
+
+        <div id="pane-join" class="hidden">
+          <div class="step">
+            <div class="n">1</div>
+            <div class="body">
+              <label>Type the <b>6-digit code</b> from the host:</label>
+              <input id="join-quick-code" class="codeinput" type="text" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="000000" />
+              <button id="join-quick" class="big go"><b>Join</b></button>
+              <label>Then wait: the game starts when the host presses Start.</label>
+            </div>
+          </div>
+          <details class="manual">
+          <summary>Short code not working? Swap long codes instead (no outside service at all)</summary>
+          <div class="step">
+            <div class="n">1</div>
+            <div class="body">
+              <label>Paste the <b>invite code</b> from the host:</label>
+              <textarea id="join-offer" placeholder="Paste the host's invite code here"></textarea>
+              <button id="join-create">Create reply code</button>
+            </div>
+          </div>
+          <div class="step">
+            <div class="n">2</div>
+            <div class="body">
+              <label>Send this reply code back to the host. Then wait: the game starts when the host presses Start.</label>
+              <textarea id="join-answer" readonly placeholder="Your reply code will appear here"></textarea>
+              <button id="join-copy" class="small" disabled>Copy</button>
+            </div>
+          </div>
+          </details>
+        </div>
+
+        <label class="stun"><input type="checkbox" id="net-stun" checked /> Use a public STUN server to find each other (needed when you are on different networks; untick on the same Wi-Fi if you want zero outside contact)</label>
+        <div id="net-status" class="status">Not connected.</div>
+        <div id="net-ready" class="hidden">
+          <button id="online-start" class="big go"><b>Start game</b></button>
+          <p id="online-wait" class="note hidden">Connected. Waiting for the host to start&hellip;</p>
+        </div>
+        <button id="online-back" class="small ghost">&larr; Back</button>
+      </div>
+    </section>
+
+    <section id="scr-pause" class="screen hidden">
+      <div class="card">
+        <h2>Paused</h2>
+        <div class="btns col">
+          <button id="pause-resume" class="big go"><b>Resume</b></button>
+          <button id="pause-restart"><b>Restart this level</b></button>
+          <button id="pause-quit"><b>Quit to menu</b></button>
+        </div>
+        <p class="note">Sound: M · Pause: Esc or P</p>
+      </div>
+    </section>
+
+    <section id="scr-level" class="screen hidden">
+      <div class="card wide">
+        <h2 id="level-title">Level complete!</h2>
+        <div id="level-table"></div>
+        <button id="level-next" class="big go"><b>Next level</b></button>
+        <p class="note" id="level-note"></p>
+      </div>
+    </section>
+
+    <section id="scr-win" class="screen hidden">
+      <div class="card wide">
+        <h1 id="win-title">You win!</h1>
+        <div id="win-table"></div>
+        <button id="win-again" class="big go"><b>Back to menu</b></button>
+      </div>
+    </section>
+
+    <section id="scr-error" class="screen hidden"><div class="card"><h2>Something went wrong</h2><p id="error-text"></p></div></section>
   </div>
 
   <!-- Order matters: later files use what earlier ones define on window.POV -->
@@ -50,8 +197,15 @@
   <script src="js/input.js"></script>
   <script src="js/player.js"></script>
   <script src="js/puzzle.js"></script>
+  <!-- Components 4-6: scoring, power-ups, particles, sound, online play, screens -->
+  <script src="js/audio.js"></script>
+  <script src="js/particles.js"></script>
+  <script src="js/relay.js"></script>
+  <script src="js/net.js"></script>
+  <script src="js/scoring.js"></script>
+  <script src="js/powerups.js"></script>
   <script src="js/hud.js"></script>
-  <!-- Teammate modules (scoring, power-ups, sound, split screen) go here, before main.js -->
+  <script src="js/screens.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

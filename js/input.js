@@ -11,6 +11,7 @@
     mouseDX: 0,
     mouseDY: 0,
     wheel: 0,
+    clicks: 0, // left clicks while the mouse is captured (used as the snap button)
     locked: false,
 
     init(canvas) {
@@ -27,6 +28,9 @@
       document.addEventListener('pointerlockchange', () => {
         this.locked = document.pointerLockElement === canvas;
         POV.events.emit('pointerLock', { locked: this.locked });
+      });
+      document.addEventListener('mousedown', (e) => {
+        if (this.locked && e.button === 0) this.clicks++;
       });
       document.addEventListener('mousemove', (e) => {
         if (!this.locked) return;
@@ -60,6 +64,7 @@
     endFrame() {
       this.pressed.clear();
       this.wheel = 0;
+      this.clicks = 0;
     },
   };
 
