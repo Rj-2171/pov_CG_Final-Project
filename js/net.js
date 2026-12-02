@@ -206,7 +206,7 @@
     async hostQuick() {
       const offer = await this.host();
       this.setStatus('Reserving a code…');
-      const relay = await POV.Relay.connect();
+      const relay = await POV.Relay.connectAll();
       this._relay = relay;
       let code = null;
       for (let n = 0; n < 8 && !code; n++) {
@@ -228,7 +228,7 @@
         this._answered = true;
         try { await this.finishHost(p); } catch (e) { this._answered = false; this.setStatus(e.message || String(e)); }
       });
-      this.setStatus('Your code is ' + code + '. Tell your friend to choose "I\'m joining" and type it.' + this.routeSummary(this.pc.localDescription.sdp));
+      this.setStatus('Your code is ' + code + '. Tell your friend to choose "I\'m joining" and type it.' + this.routeSummary(this.pc.localDescription.sdp) + ` [relays: ${relay.names.join(', ')}]`);
       return code;
     },
 
@@ -237,20 +237,14 @@
       code = String(code || '').replace(/\D/g, '');
       if (code.length !== 6) throw new Error('Type the 6-digit code from the host.');
       this.setStatus('Looking for game ' + code + '…');
-      let relay = null, offerMsg = null, reached = 0;
-      for (const url of POV.Relay.urls) {
-        let r;
-        try { r = await POV.Relay.open(url); } catch (e) { continue; }
-        reached++;
-        r.sub(RELAY_PREFIX + code + '/offer', (p) => { offerMsg = p; });
-        for (let i = 0; i < 18 && !offerMsg; i++) await new Promise((res) => setTimeout(res, 150));
-        if (offerMsg) { relay = r; break; }
-        r.close();
-      }
-      if (!relay) {
-        throw new Error(reached
-          ? 'No game found with code ' + code + '. Check the digits, and that the host is still on the Online screen.'
-          : 'Could not reach the short-code service (blocked network, or it is down). Ask the host for the long codes instead.');
+      let offerMsg = null;
+      const relay = await POV.Relay.connectAll();
+      relay.sub(RELAY_PREFIX + code + '/offer', (p) => { if (!offerMsg) offerMsg = p; });
+      for (let i = 0; i < 40 && !offerMsg; i++) await new Promise((res) => setTimeout(res, 150));
+      if (!offerMsg) {
+        const n = relay.count, names = relay.names.join(', ');
+        relay.close();
+        throw new Error('No game found with code ' + code + '. Check the digits, and that the host is still on the Online screen. (Searched ' + n + ' relay' + (n > 1 ? 's' : '') + ': ' + names + '.)');
       }
       let offer;
       try { offer = JSON.parse(offerMsg).o; } catch (e) { relay.close(); throw new Error('That game is damaged. Ask the host for a new code.'); }

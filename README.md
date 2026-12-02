@@ -43,7 +43,7 @@ Browsers can talk to each other directly (WebRTC). Normally a "signaling server"
 3. Both screens say *Connected!* → host presses **Start game**.
 
 How the 6 digits work: a WebRTC handshake is ~650 characters, so it can't fit in 6 digits. The handshake is parked for a few seconds
-on a free public MQTT broker (HiveMQ / EMQX / Mosquitto, tried in that order) under a topic named after the code, using the small built-in
+on free public MQTT brokers (HiveMQ, EMQX and Mosquitto, all at once: the host publishes to every one it can reach and the friend listens on every one it can reach, so the two only need one in common) under a topic named after the code, using the small built-in
 client in `js/relay.js` (no library). It is removed as soon as the two browsers connect, and the game itself never goes through it.
 The code is only guessable for the seconds the host is waiting; anyone who guessed it first would be the one to join.
 

@@ -114,15 +114,30 @@
     });
   }
 
+  // Several brokers at once. The two players' networks may not reach the same brokers (a school
+  // network can block one), so the host publishes to every broker it can reach and the guest
+  // listens on every broker it can reach: they only need ONE in common.
+  function multi(clients, names) {
+    return {
+      names,
+      count: clients.length,
+      sub: (t, cb) => clients.forEach((c) => c.sub(t, cb)),
+      unsub: (t) => clients.forEach((c) => c.unsub(t)),
+      pub: (t, text, retain) => clients.forEach((c) => c.pub(t, text, retain)),
+      close: () => clients.forEach((c) => c.close()),
+    };
+  }
+
   POV.Relay = {
     urls: BROKERS,
-    open: (url) => connectOne(url, 4500),
-    // Try each public broker in turn; resolves with a connected client.
-    async connect() {
-      for (const url of BROKERS) {
-        try { return await connectOne(url, 4500); } catch (e) { /* next broker */ }
+    // Connect to every broker in parallel (up to ~4.5 s); resolves with the ones that answered.
+    async connectAll() {
+      const got = await Promise.all(this.urls.map((u) => connectOne(u, 4500).then((c) => ({ u, c }), () => null)));
+      const ok = got.filter(Boolean);
+      if (!ok.length) {
+        throw new Error('Could not reach the short-code service (blocked network, or it is down). Open "Short code not working?" below and swap the long codes instead.');
       }
-      throw new Error('Could not reach the short-code service (blocked network, or it is down). Open "No relay" below and swap the long codes instead.');
+      return multi(ok.map((o) => o.c), ok.map((o) => o.u.replace(/^wss:\/\//, '').replace(/[:/].*$/, '')));
     },
   };
 })();
