@@ -135,7 +135,7 @@
       const got = await Promise.all(this.urls.map((u) => connectOne(u, 4500).then((c) => ({ u, c }), () => null)));
       const ok = got.filter(Boolean);
       if (!ok.length) {
-        throw new Error('Could not reach the short-code service (blocked network, or it is down). Open "Short code not working?" below and swap the long codes instead.');
+        throw new Error('Could not reach the short-code service (blocked network, or it is down). Check your connection and try again.');
       }
       return multi(ok.map((o) => o.c), ok.map((o) => o.u.replace(/^wss:\/\//, '').replace(/[:/].*$/, '')));
     },

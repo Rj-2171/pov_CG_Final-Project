@@ -73,22 +73,6 @@
       $('tab-host').addEventListener('click', () => setTab('host'));
       $('tab-join').addEventListener('click', () => setTab('join'));
 
-      $('net-stun').addEventListener('change', (e) => {
-        POV.Net.useStun = e.target.checked;
-        status('Setting changed: create a new code for it to take effect.');
-      });
-
-      const copy = (id) => {
-        const ta = $(id);
-        ta.select();
-        const done = () => status('Code copied. Paste it into your chat.');
-        if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(ta.value).then(done, () => { document.execCommand('copy'); done(); });
-        else { document.execCommand('copy'); done(); }
-      };
-      $('host-copy').addEventListener('click', () => copy('host-offer'));
-      $('join-copy').addEventListener('click', () => copy('join-answer'));
-      for (const id of ['host-offer', 'join-answer']) $(id).addEventListener('focus', (e) => e.target.select());
-
       // ---- short 6-digit code ----
       $('host-quick').addEventListener('click', async () => {
         const b = $('host-quick');
@@ -96,7 +80,6 @@
         $('host-code').classList.add('hidden');
         $('host-hint').classList.add('hidden');
         try {
-          POV.Net.useStun = $('net-stun').checked;
           const code = await POV.Net.hostQuick();
           $('host-code').textContent = code;
           $('host-code').classList.remove('hidden');
@@ -109,7 +92,6 @@
         const b = $('join-quick');
         b.disabled = true;
         try {
-          POV.Net.useStun = $('net-stun').checked;
           await POV.Net.joinQuick($('join-quick-code').value);
         } catch (e) { fail(e); }
         b.disabled = false;
@@ -117,36 +99,6 @@
       $('join-quick').addEventListener('click', joinQuick);
       $('join-quick-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinQuick(); });
       $('join-quick-code').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); });
-
-      $('host-create').addEventListener('click', async () => {
-        const b = $('host-create');
-        b.disabled = true;
-        $('host-offer').value = '';
-        try {
-          POV.Net.useStun = $('net-stun').checked;
-          $('host-offer').value = await POV.Net.host();
-          $('host-copy').disabled = false;
-          $('host-connect').disabled = false;
-          b.textContent = 'Create a new invite code';
-        } catch (e) { fail(e); }
-        b.disabled = false;
-      });
-
-      $('host-connect').addEventListener('click', async () => {
-        try { await POV.Net.finishHost($('host-answer').value); } catch (e) { fail(e); }
-      });
-
-      $('join-create').addEventListener('click', async () => {
-        const b = $('join-create');
-        b.disabled = true;
-        $('join-answer').value = '';
-        try {
-          POV.Net.useStun = $('net-stun').checked;
-          $('join-answer').value = await POV.Net.join($('join-offer').value);
-          $('join-copy').disabled = false;
-        } catch (e) { fail(e); }
-        b.disabled = false;
-      });
 
       $('online-back').addEventListener('click', () => {
         POV.Net.close();

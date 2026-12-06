@@ -94,25 +94,6 @@
               <label id="host-hint" class="hidden">Tell your friend this code. They choose &ldquo;I'm joining&rdquo; and type it. You'll connect automatically.</label>
             </div>
           </div>
-          <details class="manual">
-          <summary>Short code not working? Swap long codes instead (no outside service at all)</summary>
-          <div class="step">
-            <div class="n">1</div>
-            <div class="body">
-              <button id="host-create">Create invite code</button>
-              <textarea id="host-offer" readonly placeholder="Your invite code will appear here"></textarea>
-              <button id="host-copy" class="small" disabled>Copy</button>
-            </div>
-          </div>
-          <div class="step">
-            <div class="n">2</div>
-            <div class="body">
-              <label>Send it to your friend. Paste the <b>reply code</b> they send back:</label>
-              <textarea id="host-answer" placeholder="Paste your friend's reply code here"></textarea>
-              <button id="host-connect" disabled>Connect</button>
-            </div>
-          </div>
-          </details>
         </div>
 
         <div id="pane-join" class="hidden">
@@ -125,28 +106,7 @@
               <label>Then wait: the game starts when the host presses Start.</label>
             </div>
           </div>
-          <details class="manual">
-          <summary>Short code not working? Swap long codes instead (no outside service at all)</summary>
-          <div class="step">
-            <div class="n">1</div>
-            <div class="body">
-              <label>Paste the <b>invite code</b> from the host:</label>
-              <textarea id="join-offer" placeholder="Paste the host's invite code here"></textarea>
-              <button id="join-create">Create reply code</button>
-            </div>
-          </div>
-          <div class="step">
-            <div class="n">2</div>
-            <div class="body">
-              <label>Send this reply code back to the host. Then wait: the game starts when the host presses Start.</label>
-              <textarea id="join-answer" readonly placeholder="Your reply code will appear here"></textarea>
-              <button id="join-copy" class="small" disabled>Copy</button>
-            </div>
-          </div>
-          </details>
         </div>
-
-        <label class="stun"><input type="checkbox" id="net-stun" checked /> Use a public STUN server to find each other (needed when you are on different networks; untick on the same Wi-Fi if you want zero outside contact)</label>
         <div id="net-status" class="status">Not connected.</div>
         <div id="net-ready" class="hidden">
           <button id="online-start" class="big go"><b>Start game</b></button>

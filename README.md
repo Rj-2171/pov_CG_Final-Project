@@ -47,18 +47,13 @@ on free public MQTT brokers (HiveMQ, EMQX and Mosquitto, all at once: the host p
 client in `js/relay.js` (no library). It is removed as soon as the two browsers connect, and the game itself never goes through it.
 The code is only guessable for the seconds the host is waiting; anyone who guessed it first would be the one to join.
 
-**No outside service at all:** if the short code doesn't work (e.g. a network blocks WebSockets to those brokers), open the
-*"Short code not working?"* section on either screen and swap two long codes (~650 characters each) through any chat app:
-host **Create invite code** → friend pastes it, **Create reply code** → host pastes the reply, **Connect**.
-
 Both of you just need the game open: either each person opens their own copy of `index.html` (same version), or you
 both open the same hosted link (see Deploying). Everything is peer-to-peer; the rooms are built from the same level
 seeds on both computers, so only small messages are sent (pose ~15×/s, snaps, pickups, scrambles, door opens).
 
 Notes and limits:
-- The *public STUN* checkbox (on by default) lets the browsers discover their public address when you are on
-  **different networks**. Only Google/Cloudflare STUN is contacted, and only for that address lookup, never game data. On the same
-  Wi-Fi you can untick it for zero outside contact. After creating a code the screen tells you whether an internet route was found.
+- A public STUN server (Google/Cloudflare) is always used so the browsers can discover their public address when you are on
+  **different networks**. It is contacted only for that address lookup, never for game data. After creating a code the screen tells you whether an internet route was found.
 - There is no TURN relay (that would need a server). A small share of networks (strict campus Wi-Fi with client isolation,
   symmetric NATs) can't be connected directly. If *Connection failed* appears, try the other person as host, switch Wi-Fi/hotspot,
   or play on the same network.

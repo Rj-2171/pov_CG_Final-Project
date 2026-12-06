@@ -6,7 +6,7 @@
 // app, the friend pastes it and makes a reply code, and the host pastes that back.
 // Once connected, game data flows browser-to-browser.
 //
-// The only outside help is a public STUN server (optional checkbox), used by the
+// The only outside help is a public STUN server , used by the
 // browsers to discover their public address when the two players are on different
 // networks. It never sees game data. On the same Wi-Fi/LAN it isn't needed.
 //
@@ -90,7 +90,7 @@
         const s = pc.connectionState;
         if (s === 'connecting') this.setStatus('Connecting…');
         if (s === 'failed') {
-          this.setStatus('Connection failed. If you are on different networks, keep "public STUN" ticked and try again (some strict networks block direct connections).');
+          this.setStatus('Connection failed. Some strict networks (campus Wi-Fi, VPNs) block direct connections. Try again, switch Wi-Fi or a phone hotspot, or swap who hosts.');
           this._closed();
         }
         if (s === 'closed') this._closed();
