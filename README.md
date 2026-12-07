@@ -14,6 +14,8 @@ room's shelf. Find both objects to open the door to the next room.
 
 CSC 561, Program 5 (final project), NCSU.
 
+**Demo video:** [Watch the two-player demo](https://drive.google.com/file/d/1vDcV3bs8IGo1nVICcK5xe8u0gCadAWKw/view?usp=sharing)
+
 ## Running
 
 **Just open `index.html`** in Chrome, Edge, Firefox or Safari. No server, no install, no build step: all textures are
@@ -82,6 +84,7 @@ Nothing needs to run on a server.
 | Give up on a room | X, pressed twice (see Trophy Room) | |
 
 On the level-complete card, **Enter** skips the countdown.
+
 ## File layout
 
 ```
@@ -104,7 +107,7 @@ js/puzzle.js        forced-perspective construction                     [Compone
                     per-player depths, drift, scramble                  [Components 5, 6]
 js/audio.js         synthesized sound effects                           [Component 6]
 js/particles.js     GPU particle system + effects                       [Component 6]
-js/net.js           WebRTC peer-to-peer; 6-digit or long copy/paste codes [Component 5, online]
+js/net.js           WebRTC peer-to-peer, joined with a 6-digit code        [Component 5, online]
 js/relay.js         tiny MQTT-over-WebSocket client for the 6-digit code handshake
 js/scoring.js       score, focus (lives), hints, dazed                  [Component 4]
 js/powerups.js      gems, 5 power-ups, scramble projectile              [Component 5]
@@ -169,16 +172,16 @@ js/main.js          game object (POV.game): modes, states, loop, online sync
 ### Component 5: two players and power-ups (`powerups.js`, `main.js`, `puzzle.js`)
 - **Split screen:** each player has their own camera, projection, viewport and HUD. Each player also sees **their own copy of the
   pieces' depths** (`part.sv[player]`), so drifting and scrambling only affect the player they target. Both compete for the same objects.
-- **5 power-ups.** Glowing gems float in each room (4 per room, respawn after 18 s); walk into one to hold it (one at a time),
-  press *use*:
+- **5 power-ups.** Glowing gems float in each room (4 per room; a grabbed gem is gone for that room); walk into one to hold it (one at a time),
+  press *use*. Look straight at a gem to see its name:
 
   | Power-up | Effect (visual) | Sound |
   |---|---|---|
-  | Silhouette hint | dark ghost of the nearest object where it will form + big silhouette panel, 8 s | rising shimmer |
-  | Slow drift | your drifting pieces crawl (×0.15), frosty tint + motes, 10 s | descending whoosh |
-  | X-ray lens | walls/platforms see-through on a dark backdrop, decoys fade, real pieces glow, purple lens, 8 s | sci-fi hum |
-  | Scramble | **thrown** (gravity arc) at your rival; if it lands within 3.2 m their pieces are knocked 1.4–2.6 m out of line and ease back over 8 s, so they can't snap meanwhile | whoosh + boom (victim: glitch) |
-  | Focus refill | focus to full, cures dazed, golden sparkles | rising arpeggio |
+  | Hint Eye (silhouette) | dark ghost of the nearest object where it will form + big silhouette panel, 8 s | rising shimmer |
+  | Hourglass (slow drift) | your drifting pieces crawl (×0.15), frosty tint + motes, 10 s | descending whoosh |
+  | X-Ray Moon | walls/platforms see-through on a dark backdrop, decoys fade, real pieces glow, purple lens, 8 s | sci-fi hum |
+  | Scramble Bomb | **thrown** (gravity arc) at your rival; if it lands within 3.2 m their pieces are knocked 1.4–2.6 m out of line and ease back over 8 s, so they can't snap meanwhile | whoosh + boom (victim: glitch) |
+  | Focus Plus | focus to full, cures dazed, golden sparkles | rising arpeggio |
 
   *Scramble* only appears in two-player games, and *Slow drift* only on levels where pieces drift.
 
